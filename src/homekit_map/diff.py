@@ -26,6 +26,7 @@ from homekit_map.paths import default_snapshot_path
 from homekit_map.schema import (
     HIDDEN_SERVICE_TYPES,
     TRIGGER_OWNED,
+    one_line,
     open_readonly,
     table_columns,
     table_exists,
@@ -327,7 +328,7 @@ def _accessories(connection: sqlite3.Connection, by_model: frozenset[str]) -> di
     for row in rows:
         key = _key(row["model"], row["pk"], "ZMKFACCESSORY" in by_model)
         room_key = "" if row["room_pk"] is None else _key(row["room_model"], row["room_pk"], "ZMKFROOM" in by_model)
-        found[key] = Record(key, str(row["label"]), room_key, text_or_none(row["room"]) or "no room")
+        found[key] = Record(key, one_line(row["label"]), room_key, text_or_none(row["room"]) or "no room")
     return found
 
 
@@ -353,7 +354,7 @@ def _services(connection: sqlite3.Connection, by_model: frozenset[str]) -> dict[
             continue
         key = _key(row["model"], row["pk"], "ZMKFSERVICE" in by_model)
         owner_key = _key(row["owner_model"], row["owner_pk"], "ZMKFACCESSORY" in by_model)
-        found[key] = Record(key, str(row["label"]), owner=str(row["owner"]), owner_key=owner_key)
+        found[key] = Record(key, one_line(row["label"]), owner=one_line(row["owner"]), owner_key=owner_key)
     return found
 
 
@@ -401,6 +402,6 @@ def _records(rows: list[sqlite3.Row], by_model: bool) -> dict[str, Record]:
     found: dict[str, Record] = {}
     for row in rows:
         key = _key(row["model"], row["pk"], by_model)
-        state = str(row["state"] or "")
-        found[key] = Record(key, str(row["label"]), state, state)
+        state = one_line(row["state"] or "")
+        found[key] = Record(key, one_line(row["label"]), state, state)
     return found
