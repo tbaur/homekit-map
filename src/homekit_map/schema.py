@@ -138,11 +138,20 @@ def table_exists(connection: sqlite3.Connection, name: str) -> bool:
     return row is not None
 
 
+def one_line(value: object) -> str:
+    """Text with each line break turned into a space.
+
+    A name never needs a line break. One inside a name would print as a
+    separate line of the report, which could pass for a line the tool wrote.
+    """
+    return " ".join(str(value).splitlines())
+
+
 def text_or_none(value: object) -> str | None:
-    """Stripped text, or None when the value is missing or blank."""
+    """Text on one line and stripped, or None when the value is missing or blank."""
     if value is None:
         return None
-    text = str(value).strip()
+    text = one_line(value).strip()
     return text or None
 
 

@@ -16,6 +16,7 @@ homekit-map reads a copy of the HomeKit database on your Mac. That database hold
 
 - **It never writes the live database.** `backup` opens `~/Library/HomeKit/core.sqlite` read-only and writes only into `data/`. The other commands refuse to open the live folder. [docs/safety.md](docs/safety.md) explains how.
 - **The snapshot stays on this machine.** `data/` is gitignored. The tool makes no network calls and has no runtime dependencies.
+- **A name cannot control your terminal.** A person, an app, or an accessory's firmware can put any character in a name. The tool prints every character that a terminal would act on, such as an escape sequence or a right-to-left override, as a visible escape like `\x1b`. A line break inside a name becomes a space, in reports and in `export.json`. The export keeps every other character, and JSON escapes the control characters itself.
 
 ## Keeping your data private
 

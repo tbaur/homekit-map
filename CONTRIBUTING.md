@@ -64,6 +64,7 @@ homekit-map/
 │   ├── backup.py          # read-only copy of the live database
 │   ├── query.py, about.py, day.py, gaps.py, diff.py, extract.py
 │   ├── model.py, events.py, names.py   # automations, events, and names read once
+│   ├── terminal.py        # escapes characters in names that a terminal would act on
 │   └── decode.py, predicate.py, schema.py
 ├── tests/                 # unittest-style tests run by pytest
 └── docs/                  # query fields and backup safety

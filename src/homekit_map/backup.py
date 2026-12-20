@@ -18,13 +18,13 @@ import hashlib
 import os
 import sqlite3
 import stat
-import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
 from homekit_map.errors import SnapshotError
 from homekit_map.paths import is_within
+from homekit_map.terminal import say
 
 COPY_CHUNK = 1024 * 1024
 BACKUP_PAGES = 32
@@ -296,18 +296,16 @@ def report_live_files(source: Path, before: dict[str, str | None]) -> None:
     database_same = before["database"] == after["database"]
     wal_same = before["wal"] == after["wal"]
     if database_same and wal_same:
-        print(f"Live {source.name} and its -wal file are unchanged.", file=sys.stderr)
+        say(f"Live {source.name} and its -wal file are unchanged.")
     else:
-        print(
+        say(
             "HomeKit wrote the live database while the snapshot was taken. "
-            "The snapshot is still one consistent moment. Run this again for a later one.",
-            file=sys.stderr,
+            "The snapshot is still one consistent moment. Run this again for a later one."
         )
     if before["shm"] != after["shm"]:
-        print(
+        say(
             "The lock file core.sqlite-shm changed. SQLite uses it to register a reader. "
-            "It is not the database.",
-            file=sys.stderr,
+            "It is not the database."
         )
 
 
@@ -338,8 +336,8 @@ def run_backup(source: Path, dest: Path) -> int:
     """Copy source to dest and print what happened. Returns a process status."""
     source = source.expanduser()
     dest = dest.expanduser()
-    print(f"Source: {source}", file=sys.stderr)
-    print(f"Snapshot: {dest}", file=sys.stderr)
+    say(f"Source: {source}")
+    say(f"Snapshot: {dest}")
     try:
         if source.is_symlink():
             raise SnapshotError(f"Refusing to follow a symlink: {source}")
@@ -359,37 +357,31 @@ def run_backup(source: Path, dest: Path) -> int:
         }
         mode, archived = snapshot(source, dest)
     except FileNotFoundError:
-        print(f"Database not found: {source}", file=sys.stderr)
+        say(f"Database not found: {source}")
         return 1
     except PermissionError:
-        print(
-            "Cannot read the HomeKit database. Grant Full Disk Access to the app running this command, then try again.",
-            file=sys.stderr,
-        )
+        say("Cannot read the HomeKit database. Grant Full Disk Access to the app running this command, then try again.")
         return 2
     except sqlite3.OperationalError as exc:
-        print(f"Could not read the database: {exc}", file=sys.stderr)
+        say(f"Could not read the database: {exc}")
         if "unable to open" in str(exc).lower():
-            print(
-                "Grant Full Disk Access to the app running this command, then try again.",
-                file=sys.stderr,
-            )
+            say("Grant Full Disk Access to the app running this command, then try again.")
             return 2
         return 1
     except SnapshotError as exc:
-        print(str(exc), file=sys.stderr)
+        say(str(exc))
         return 1
 
     if mode == "same" and archived is None:
-        print("Snapshot matches the current copy. No new version.", file=sys.stderr)
+        say("Snapshot matches the current copy. No new version.")
     elif mode == "same":
-        print("Snapshot matches the current copy.", file=sys.stderr)
+        say("Snapshot matches the current copy.")
     elif mode == "backup":
-        print("Copied with SQLite's backup API because a -wal file is present.", file=sys.stderr)
+        say("Copied with SQLite's backup API because a -wal file is present.")
     else:
-        print("Copied the database bytes because no -wal file is present.", file=sys.stderr)
+        say("Copied the database bytes because no -wal file is present.")
     if archived is not None:
-        print(f"Kept the previous snapshot as versions/{archived.name}", file=sys.stderr)
+        say(f"Kept the previous snapshot as versions/{archived.name}")
     report_live_files(resolved, before)
-    print(f"Wrote {dest.resolve()}", file=sys.stderr)
+    say(f"Wrote {dest.resolve()}")
     return 0

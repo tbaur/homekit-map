@@ -22,6 +22,7 @@ from homekit_map.extract import write_catalog
 from homekit_map.gaps import format_unused
 from homekit_map.paths import DEFAULT_SOURCE, default_export_path, default_snapshot_path
 from homekit_map.schema import open_readonly
+from homekit_map.terminal import out, say
 
 _SEARCH_FORMS = """\
 search <name>
@@ -79,22 +80,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "search":
             text = _search_text(args.name)
             if not text.strip():
-                sys.stdout.write(_SEARCH_FORMS)
+                out(_SEARCH_FORMS)
                 return 0
             return _print_search(args.db, text)
         if args.command == "diff":
             if args.versions == ["versions"]:
-                sys.stdout.write(format_versions(args.db))
+                out(format_versions(args.db))
                 return 0
-            sys.stdout.write(diff_current(args.db, args.versions))
+            out(diff_current(args.db, args.versions))
             return 0
     except SnapshotError as exc:
-        print(str(exc), file=sys.stderr)
+        say(str(exc))
         return 1
     except sqlite3.OperationalError as exc:
-        print(f"Could not read the snapshot: {exc}", file=sys.stderr)
+        say(f"Could not read the snapshot: {exc}")
         return 1
-    print(f"Unknown command: {args.command}", file=sys.stderr)
+    say(f"Unknown command: {args.command}")
     return 1
 
 
@@ -137,7 +138,7 @@ def _extract(database: Path | None, output: Path | None) -> int:
     destination = output if output is not None else default_export_path()
     document = write_catalog(_database(database), destination)
     count = document["accessoryCount"]
-    print(f"Wrote {destination.resolve()} ({count} accessories)", file=sys.stderr)
+    say(f"Wrote {destination.resolve()} ({count} accessories)")
     return 0
 
 
@@ -147,18 +148,18 @@ def _print_search(database: Path | None, name: str) -> int:
         return _print_day(database, needle)
     if kind == "unused":
         if needle.strip():
-            print("search unused does not take a name.", file=sys.stderr)
+            say("search unused does not take a name.")
             return 1
         return _print_query(database, format_unused)
     if not needle.strip():
-        print("Give part of a name.", file=sys.stderr)
+        say("Give part of a name.")
         return 1
     connection = open_readonly(_database(database))
     try:
         report = describe(connection, name)
     finally:
         connection.close()
-    sys.stdout.write(format_report(report))
+    out(format_report(report))
     return 0
 
 
@@ -167,7 +168,7 @@ def _print_day(database: Path | None, text: str) -> int:
     if text.strip():
         weekday = parse_weekday(text)
         if weekday is None:
-            print("Give a weekday, such as tuesday, weekdays, or weekends.", file=sys.stderr)
+            say("Give a weekday, such as tuesday, weekdays, or weekends.")
             return 1
     return _print_query(database, lambda connection: format_day(connection, weekday))
 
@@ -178,5 +179,5 @@ def _print_query(database: Path | None, render: Callable[[sqlite3.Connection], s
         text = render(connection)
     finally:
         connection.close()
-    sys.stdout.write(text)
+    out(text)
     return 0
