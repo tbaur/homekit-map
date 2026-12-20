@@ -174,7 +174,7 @@ def _short_type(kind: bytes | None) -> int:
 
 def _format_number(number: float | int, units: str | None) -> str:
     if isinstance(number, float) and abs(number - round(number)) < 1e-6:
-        text = str(int(round(number)))
+        text = str(round(number))
     elif isinstance(number, float):
         text = f"{number:.4g}" if abs(number) < 10000 else str(round(number))
     else:

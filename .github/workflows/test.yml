@@ -15,13 +15,18 @@ concurrency:
 
 jobs:
   test:
-    name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13", "3.14", "3.15"]
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        # The tool reads the Home app's database on macOS, so one run there too.
+        include:
+          - os: macos-latest
+            python-version: "3.14"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,15 +35,20 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-dev.txt
+      # The tool runs from src/ with the standard library, before any
+      # development tool is installed.
+      - name: Run the tool
+        run: bin/homekit-map --help
       - name: Lint
         run: make lint
       - name: Type check
         run: make typecheck
       - name: Test
         run: make test
-      - name: pip-audit
-        run: .venv/bin/pip-audit --progress-spinner off --skip-editable
+      # The pinned development tools, checked against known advisories.
+      - name: Audit
+        run: make audit
 
   # Branch protection requires this one check, so the Python matrix can change
   # without editing the required check names.

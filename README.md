@@ -38,11 +38,10 @@ The terminal that runs `backup` needs Full Disk Access (System Settings, Privacy
 ```bash
 git clone https://github.com/tbaur/homekit-map.git
 cd homekit-map
-make install
 bin/homekit-map backup
 ```
 
-`make install` creates `.venv` in this directory and installs the tool there. `bin/homekit-map` does that install itself the first time you run it. You can start it from any directory. `.venv` is gitignored. Run `backup` again later to refresh the snapshot. The first backup that finds an existing snapshot keeps that copy in `data/versions/`. Later backups add a version only when the database has changed. A backup will not replace the live database.
+`bin/homekit-map` runs the tool straight from this checkout with your `python3`, which must be 3.11 or newer. The tool uses only the standard library, so nothing is installed or downloaded. `make install` checks the Python version and does nothing else. You can start the tool from any directory. Run `backup` again later to refresh the snapshot. The first backup that finds an existing snapshot keeps that copy in `data/versions/`. Later backups add a version only when the database has changed. A backup will not replace the live database.
 
 ## Example
 

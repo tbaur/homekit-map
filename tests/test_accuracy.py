@@ -32,7 +32,7 @@ EQUAL_TO = 4
 NOT, AND, OR = 0, 1, 2
 
 
-def characteristic_test(operator: int, value: object) -> list[dict]:
+def characteristic_test(operator: int, value: object) -> list[dict[str, object]]:
     """The two comparisons Eve writes for one characteristic test."""
     identity = {"kAccessoryUUID": "00000000-0000-0000-0000-000000000001"}
     return [

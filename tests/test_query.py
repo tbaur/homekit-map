@@ -372,10 +372,10 @@ class QueryTests(unittest.TestCase):
             self.assertNotIn("databasePath", encoded)
             self.assertNotIn("/Users", encoded)
             self.assertEqual(document["accessoryCount"], 4)
+            accessories = document["accessories"]
+            assert isinstance(accessories, list)
             renamed = next(
-                item
-                for item in document["accessories"]
-                if isinstance(item, dict) and item.get("providedName") == "Outlet B"
+                item for item in accessories if isinstance(item, dict) and item.get("providedName") == "Outlet B"
             )
             self.assertEqual(renamed["configuredName"], "Example Outlet")
 
