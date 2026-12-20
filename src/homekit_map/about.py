@@ -94,8 +94,31 @@ def split_search(text: str) -> tuple[str | None, str]:
 
 
 def describe(connection: sqlite3.Connection, text: str) -> Report:
-    """Return every object whose name contains text, with what the snapshot knows."""
+    """Return every object whose name contains text, with what the snapshot knows.
+
+    A first word such as room limits the search. When that finds nothing, the
+    word may be part of a name, such as Room Sensor, so the whole text is
+    searched as a name.
+    """
     kind, needle = split_search(text)
+    report = _describe(connection, kind, needle)
+    if kind is not None and not has_matches(report):
+        plain = describe_name(connection, text)
+        if has_matches(plain):
+            return plain
+    return report
+
+
+def describe_name(connection: sqlite3.Connection, text: str) -> Report:
+    """Search the whole text as a name, first word included."""
+    return _describe(connection, None, text.strip())
+
+
+def has_matches(report: Report) -> bool:
+    return bool(report.accessories or report.automations or report.scenes or report.rooms)
+
+
+def _describe(connection: sqlite3.Connection, kind: str | None, needle: str) -> Report:
     needle_cf = needle.casefold()
     if not needle_cf:
         return Report((), (), (), (), kind)

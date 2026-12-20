@@ -11,7 +11,7 @@ bin/homekit-map diff versions
 bin/homekit-map extract
 ```
 
-The words after `search` are one question, so quotes are optional. `search Outlet A` matches accessories, automations, scenes, and rooms. A first word of `room`, `accessory`, `automation`, `scene`, or `maker` limits that question. `search room Zone One` finds rooms. `search maker Example` finds that manufacturer. `search day` is the whole schedule, and `search day tuesday` keeps Tuesday. `search unused` lists what no automation or scene uses. `search Zone One` still matches every kind of name.
+The words after `search` are one question, so quotes are optional. `search Outlet A` matches accessories, automations, scenes, and rooms. A first word of `room`, `accessory`, `automation`, `scene`, or `maker` limits that question. `search room Zone One` finds rooms. `search maker Example` finds that manufacturer. `search day` is the whole schedule, and `search day tuesday` keeps Tuesday. `search unused` lists what no automation or scene uses. `search Zone One` still matches every kind of name. When a first word such as `room` or `day` finds nothing, the whole text is searched as a name, so `search Room Sensor` finds an accessory named Room Sensor.
 
 A search can return more than one kind of thing. Each kind is its own section.
 

@@ -14,7 +14,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from homekit_map.about import describe, format_report, split_search
+from homekit_map.about import describe, describe_name, format_report, has_matches, split_search
 from homekit_map.backup import run_backup
 from homekit_map.day import format_day, parse_weekday
 from homekit_map.diff import diff_current, format_versions
@@ -167,11 +167,13 @@ def _extract(database: Path | None, output: Path | None) -> int:
 def _print_search(database: Path | None, name: str) -> int:
     kind, needle = split_search(name)
     if kind == "day":
+        if needle.strip() and parse_weekday(needle) is None:
+            # Not a weekday, so day may start a name, such as Day Lamp.
+            return _print_name_or(database, name, "Give a weekday, such as tuesday, weekdays, or weekends.")
         return _print_day(database, needle)
     if kind == "unused":
         if needle.strip():
-            say("search unused does not take a name.")
-            return 1
+            return _print_name_or(database, name, "search unused does not take a name.")
         return _print_query(database, format_unused)
     if not needle.strip():
         say("Give part of a name.")
@@ -181,6 +183,20 @@ def _print_search(database: Path | None, name: str) -> int:
         report = describe(connection, name)
     finally:
         connection.close()
+    out(format_report(report))
+    return 0
+
+
+def _print_name_or(database: Path | None, name: str, message: str) -> int:
+    """Print what matches name. When nothing does, print message and fail."""
+    connection = open_readonly(_database(database))
+    try:
+        report = describe_name(connection, name)
+    finally:
+        connection.close()
+    if not has_matches(report):
+        say(message)
+        return 1
     out(format_report(report))
     return 0
 
