@@ -15,9 +15,9 @@ import json
 import os
 from pathlib import Path
 
-from homekit_map.backup import resolved_destination
+from homekit_map.backup import SQLITE_MAGIC, flush_file, private_folder, resolved_destination
 from homekit_map.errors import SnapshotError
-from homekit_map.paths import LIVE_HOMEKIT_DIR, is_within
+from homekit_map.paths import ACCOUNT_HOMEKIT_DIR, LIVE_HOMEKIT_DIR, is_live
 from homekit_map.query import Accessory, Use, all_accessories
 from homekit_map.schema import open_readonly
 
@@ -41,13 +41,15 @@ def write_catalog(source: Path, output: Path) -> dict[str, object]:
     if output.is_symlink():
         raise SnapshotError(f"Refusing to follow a symlink: {output}")
     landed = resolved_destination(output)
-    live = LIVE_HOMEKIT_DIR.expanduser().resolve()
-    if is_within(landed, live):
+    if is_live(landed, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR):
         raise SnapshotError("Refusing to write the export into the live HomeKit folder.")
     if output.exists() and not output.is_file():
         raise SnapshotError(f"Export destination is not a file: {output}")
+    if output.is_file() and _is_sqlite(output):
+        raise SnapshotError(f"Refusing to replace a SQLite database with the export: {output}")
     document = extract_catalog(source)
-    output.parent.mkdir(parents=True, exist_ok=True)
+    if not output.parent.is_dir():
+        private_folder(output.parent)
     _write_private(output, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
     return document
 
@@ -62,10 +64,16 @@ def _write_private(output: Path, payload: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(payload)
+        flush_file(partial)
         os.replace(partial, output)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise
+
+
+def _is_sqlite(path: Path) -> bool:
+    with path.open("rb") as handle:
+        return handle.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
 
 
 def _accessory(item: Accessory) -> dict[str, object]:

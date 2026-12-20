@@ -7,12 +7,33 @@
 
 from __future__ import annotations
 
+import os
+import pwd
 from pathlib import Path
 
 # Apple's HomeKit daemon keeps the live database here. Commands other than
 # backup refuse to open it. Backup reads it and writes somewhere else.
 LIVE_HOMEKIT_DIR = Path.home() / "Library" / "HomeKit"
 DEFAULT_SOURCE = LIVE_HOMEKIT_DIR / "core.sqlite"
+
+
+def _account_home() -> Path:
+    """The home folder in the account database. Path.home() follows $HOME instead."""
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        # A user id with no account entry, as in some containers, has only $HOME.
+        return Path.home()
+
+
+# The same folder under the account's own home. With HOME changed, the folder
+# above is another one, and this one still counts.
+ACCOUNT_HOMEKIT_DIR = _account_home() / "Library" / "HomeKit"
+
+
+def is_live(path: Path, *folders: Path) -> bool:
+    """True when path is in one of the live HomeKit folders given."""
+    return any(is_within(path, folder.expanduser().resolve()) for folder in folders)
 
 
 def repo_root() -> Path:
