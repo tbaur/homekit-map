@@ -238,7 +238,9 @@ def _model(connection: sqlite3.Connection) -> Model | None:
     """None when the snapshot lacks what automations need. Names are still compared."""
     try:
         return load_model(connection)
-    except SnapshotError:
+    except (SnapshotError, sqlite3.OperationalError):
+        # An older or newer store can lack a table or column that automations
+        # need. The rest of the diff still holds, so only the edits are skipped.
         return None
 
 

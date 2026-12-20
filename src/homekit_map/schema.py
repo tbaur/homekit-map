@@ -12,7 +12,9 @@ file being queried.
 
 from __future__ import annotations
 
+import re
 import sqlite3
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -121,6 +123,31 @@ def column_exists(connection: sqlite3.Connection, table: str, column: str) -> bo
 def column_or_null(columns: set[str], alias: str, column: str) -> str:
     """A column for a SELECT, or NULL when this snapshot's table does not have it."""
     return f"{alias}.{column}" if column in columns else "NULL"
+
+
+def numbered_columns(columns: AbstractSet[str], base: str) -> list[str]:
+    """base1, base2, and so on in number order, then base itself, as far as the table has them.
+
+    CoreData keeps every subclass in one table and gives each subclass that
+    points at the same kind of row its own numbered column. How many there
+    are, and which number each subclass gets, differs between stores.
+    """
+    pattern = re.compile(rf"^{re.escape(base)}(\d+)$")
+    numbered = sorted((int(found[1]), name) for name in columns if (found := pattern.match(name)))
+    names = [name for _number, name in numbered]
+    if base in columns:
+        names.append(base)
+    return names
+
+
+def first_column(alias: str, names: list[str]) -> str:
+    """The first of these columns that is not NULL, for a SELECT. NULL when there are none."""
+    quoted = [f"{alias}.{quote_ident(name)}" for name in names]
+    if not quoted:
+        return "NULL"
+    if len(quoted) == 1:
+        return quoted[0]
+    return f"COALESCE({', '.join(quoted)})"
 
 
 def model_key(model: object, pk: object) -> str:
