@@ -123,23 +123,50 @@ def _plural(count: int, unit: str) -> str:
     return f"{count} {unit}" if count == 1 else f"{count} {unit}s"
 
 
-def decode_clock(value: bytes | None) -> tuple[int, int] | None:
-    """Return hour and minute from an NSDateComponents archive."""
+# NSDateComponents stores a field that is not set as NSIntegerMax, and some
+# writers store its negative.
+_UNSET_COMPONENT = 2**63 - 1
+
+
+def _component(value: object) -> int | None:
+    """One NSDateComponents field, or None when it is missing or not set."""
+    if not isinstance(value, int) or isinstance(value, bool) or abs(value) >= _UNSET_COMPONENT:
+        return None
+    return value
+
+
+def _components(value: bytes | None) -> tuple[int | None, int | None] | None:
+    """The hour and minute fields of an NSDateComponents archive, or None when it is not one."""
     if not value:
         return None
     try:
         parsed = plistlib.loads(value)
-    except Exception:
+    except (ValueError, ExpatError):
+        # plistlib reports bytes it cannot parse as InvalidFileException, a ValueError.
         return None
     objects = parsed.get("$objects") if isinstance(parsed, dict) else None
     if not isinstance(objects, list):
         return None
     for obj in objects:
-        if isinstance(obj, dict) and "NS.hour" in obj:
-            hour = int(obj.get("NS.hour") or 0)
-            minute = int(obj.get("NS.minute") or 0)
-            return hour, minute
+        if isinstance(obj, dict) and ("NS.hour" in obj or "NS.minute" in obj):
+            return _component(obj.get("NS.hour")), _component(obj.get("NS.minute"))
     return None
+
+
+def decode_clock(value: bytes | None) -> tuple[int, int] | None:
+    """The hour and minute of a time of day. None when the hour is not set, because then it is no one time."""
+    fields = _components(value)
+    if fields is None or fields[0] is None:
+        return None
+    return fields[0], fields[1] or 0
+
+
+def decode_offset(value: bytes | None) -> tuple[int, int] | None:
+    """The hours and minutes of an offset, such as from sunset. A field that is not set counts as 0."""
+    fields = _components(value)
+    if fields is None:
+        return None
+    return fields[0] or 0, fields[1] or 0
 
 
 def _opack_scalar(value: bytes) -> _Scalar | None:

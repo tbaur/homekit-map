@@ -16,7 +16,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 
-from homekit_map.decode import decode_clock, decode_number, decode_target, duration_text, render_value
+from homekit_map.decode import decode_clock, decode_number, decode_offset, decode_target, duration_text, render_value
 from homekit_map.names import Names
 from homekit_map.schema import StoreSchema, column_or_null, is_active, table_columns, text_or_none
 
@@ -74,6 +74,9 @@ def sun_text(event: object, seconds: object) -> str:
         return name
     direction = "before" if total < 0 else "after"
     return f"{duration_text(abs(total))} {direction} {name}"
+
+
+_PRESENCE_ORDER = {"someone home": 0, "nobody home": 1, "presence": 2}
 
 
 def presence_text(value: object) -> str:
@@ -151,7 +154,8 @@ def _event(schema: StoreSchema, names: Names, row: sqlite3.Row) -> Event:
         detail = heading
     elif kind == "presence":
         heading = presence_text(row["presence"])
-        order = (2, 0, 0, automation)
+        # Order by heading first, so each heading is listed once.
+        order = (2, _PRESENCE_ORDER.get(heading, len(_PRESENCE_ORDER)), 0, automation)
         detail = heading
     elif kind == "duration":
         length = duration_text(_whole_seconds(row["duration"])) if _whole_seconds(row["duration"]) > 0 else "a while"
@@ -250,7 +254,7 @@ def _timer_starts(connection: sqlite3.Connection, schema: StoreSchema) -> tuple[
     for row in rows:
         significant = text_or_none(row["significant"])
         if significant is not None:
-            offset = decode_clock(row["offset"]) if isinstance(row["offset"], bytes) else None
+            offset = decode_offset(row["offset"]) if isinstance(row["offset"], bytes) else None
             seconds = (offset[0] * 3600 + offset[1] * 60) if offset and abs(offset[0]) < 48 else 0
             text = sun_text(significant, seconds)
         elif isinstance(row["fire_date"], int | float):
@@ -270,6 +274,8 @@ def _timer_starts(connection: sqlite3.Connection, schema: StoreSchema) -> tuple[
                 accessory_pk=None,
                 service=None,
                 days=0,
+                # Off the schedule: the tool does not read a timer's recurrence,
+                # so a one-time timer would look like it runs every day.
                 order=None,
                 heading=None,
                 key=(False, "timer", significant, row["fire_date"], _hex(row["offset"])),
