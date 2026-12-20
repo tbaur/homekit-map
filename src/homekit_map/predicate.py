@@ -370,29 +370,34 @@ def _root(blob: bytes | None) -> dict[str, object] | None:
     if not isinstance(objects, list) or not isinstance(top, dict):
         return None
     try:
-        resolved = _resolve(objects, top.get("root"), frozenset(), 0)
+        resolved = _resolve(objects, top.get("root"), frozenset(), 0, [_MAX_NODES])
     except _Unreadable:
         return None
     return resolved if isinstance(resolved, dict) else None
 
 
 class _Unreadable(Exception):
-    """The archive points outside itself, loops, or nests too deep."""
+    """The archive points outside itself, loops, nests too deep, or expands too far."""
 
 
 _MAX_DEPTH = 64
+# An archive can name one object from many places. Each place gets its own
+# copy, so a small archive whose objects each name the next one twice expands
+# to millions of nodes. A real condition has a few hundred at most.
+_MAX_NODES = 20_000
 
 
-def _resolve(objects: list[object], node: object, path: frozenset[int], depth: int) -> object:
-    if depth > _MAX_DEPTH:
+def _resolve(objects: list[object], node: object, path: frozenset[int], depth: int, budget: list[int]) -> object:
+    budget[0] -= 1
+    if depth > _MAX_DEPTH or budget[0] < 0:
         raise _Unreadable
     if isinstance(node, plistlib.UID):
         index = node.data
         if index in path or not 0 <= index < len(objects):
             raise _Unreadable
-        return _resolve(objects, objects[index], path | {index}, depth + 1)
+        return _resolve(objects, objects[index], path | {index}, depth + 1, budget)
     if isinstance(node, dict):
-        return {key: _resolve(objects, value, path, depth + 1) for key, value in node.items()}
+        return {key: _resolve(objects, value, path, depth + 1, budget) for key, value in node.items()}
     if isinstance(node, list):
-        return [_resolve(objects, value, path, depth + 1) for value in node]
+        return [_resolve(objects, value, path, depth + 1, budget) for value in node]
     return node

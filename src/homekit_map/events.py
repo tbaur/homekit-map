@@ -299,6 +299,7 @@ def _whole_seconds(value: object) -> int:
     if isinstance(value, int | float | str) and value:
         try:
             return int(float(value))
-        except ValueError:
+        except (ValueError, OverflowError):
+            # Text that is not a number, NaN, or infinity: no usable length.
             return 0
     return 0
