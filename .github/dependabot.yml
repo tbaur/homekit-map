@@ -17,9 +17,10 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     commit-message:
-      # A runtime dependency ships to users, so its update is a fix and makes a
-      # release. Development tools only change the build.
-      prefix: "fix"
+      # The tool has no runtime dependencies. Every package here is a
+      # development tool pinned in requirements-dev.txt, so an update changes
+      # only the build and makes no release.
+      prefix: "chore"
       prefix-development: "chore"
     groups:
       dev-tools:

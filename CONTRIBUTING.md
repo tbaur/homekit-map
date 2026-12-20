@@ -20,14 +20,19 @@ make check
 
 | Target | What it does |
 |---|---|
-| `make install` | Creates `.venv` and installs the tool with dev extras |
+| `make install` | Checks that `python3` can run the tool. Downloads nothing. |
+| `make dev` | Builds `.venv` with the development tools pinned in `requirements-dev.txt` |
+| `make lock` | Re-pins `requirements-dev.txt` to the newest releases that are at least 3 days old, with hashes |
 | `make lint` | Ruff |
 | `make typecheck` | mypy in strict mode |
 | `make test` | pytest with the coverage gate (`fail_under` in `pyproject.toml`) |
+| `make audit` | pip-audit on the pinned development tools |
 | `make check` | `lint`, `typecheck`, and `test` |
 | `make clean` | Removes `.venv`, build output, and caches |
 
-CI runs `make lint`, `make typecheck`, `make test`, and `pip-audit` on Python 3.11, 3.13, 3.14, and 3.15. A final `Tests passed` job is the required check.
+The tool has no runtime dependencies. The development tools are listed in `requirements-dev.in`. `make lock` pins them, and everything they need, to exact versions with hashes in `requirements-dev.txt`. It skips any release that is less than 3 days old. `make dev` installs only those files, with `--require-hashes`, into a fresh `.venv`. Dependabot proposes updates to the lock. `PYTHON3=python3.13 make check` runs the checks with another Python.
+
+CI runs the tool, `make lint`, `make typecheck`, `make test`, and `make audit` on Python 3.11 to 3.15 on Linux, and on Python 3.14 on macOS. A final `Tests passed` job is the required check.
 
 Test data must be placeholders. Use the names already in `tests/fixture.py`, and never copy values from your own snapshot.
 
@@ -51,7 +56,9 @@ Do not edit `CHANGELOG.md` or version strings by hand. release-please manages th
 
 ```
 homekit-map/
-├── bin/homekit-map        # runs this checkout, installing .venv on first use
+├── bin/homekit-map        # runs this checkout with the standard library
+├── requirements-dev.in    # development tools; make lock pins them
+├── requirements-dev.txt   # the pinned tools, with hashes
 ├── src/homekit_map/       # the package
 │   ├── cli.py             # argument parsing and command dispatch
 │   ├── backup.py          # read-only copy of the live database
