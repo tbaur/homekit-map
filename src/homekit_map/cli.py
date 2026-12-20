@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from homekit_map.about import describe, format_report, split_search
 from homekit_map.backup import run_backup
 from homekit_map.day import format_day, parse_weekday
 from homekit_map.diff import diff_current, format_versions
-from homekit_map.errors import SnapshotError
+from homekit_map.errors import SnapshotError, os_error_text
 from homekit_map.extract import write_catalog
 from homekit_map.gaps import format_unused
 from homekit_map.paths import DEFAULT_SOURCE, default_export_path, default_snapshot_path
@@ -72,29 +73,50 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
-        if args.command == "backup":
-            dest = args.dest if args.dest is not None else default_snapshot_path()
-            return run_backup(args.source, dest)
-        if args.command == "extract":
-            return _extract(args.db, args.output)
-        if args.command == "search":
-            text = _search_text(args.name)
-            if not text.strip():
-                out(_SEARCH_FORMS)
-                return 0
-            return _print_search(args.db, text)
-        if args.command == "diff":
-            if args.versions == ["versions"]:
-                out(format_versions(args.db))
-                return 0
-            out(diff_current(args.db, args.versions))
-            return 0
+        status = _run(args)
+        # Flush here, so a reader that went away is handled below, not at exit.
+        sys.stdout.flush()
+        return status
     except SnapshotError as exc:
         say(str(exc))
         return 1
-    except sqlite3.OperationalError as exc:
+    except sqlite3.DatabaseError as exc:
+        # Also a file that is not SQLite, or a damaged copy in data/versions/.
         say(f"Could not read the snapshot: {exc}")
         return 1
+    except BrokenPipeError:
+        # The reader went away, as `search ... | head` does. Python would print an
+        # error when it flushes standard output at exit, so point it at /dev/null.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+        return 1
+    except OSError as exc:
+        say(f"Could not finish: {os_error_text(exc)}")
+        return 1
+    except KeyboardInterrupt:
+        say("Stopped.")
+        return 130
+
+
+def _run(args: argparse.Namespace) -> int:
+    if args.command == "backup":
+        dest = args.dest if args.dest is not None else default_snapshot_path()
+        return run_backup(args.source, dest)
+    if args.command == "extract":
+        return _extract(args.db, args.output)
+    if args.command == "search":
+        text = _search_text(args.name)
+        if not text.strip():
+            out(_SEARCH_FORMS)
+            return 0
+        return _print_search(args.db, text)
+    if args.command == "diff":
+        if args.versions == ["versions"]:
+            out(format_versions(args.db))
+            return 0
+        out(diff_current(args.db, args.versions))
+        return 0
     say(f"Unknown command: {args.command}")
     return 1
 

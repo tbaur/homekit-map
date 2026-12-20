@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
-from homekit_map.errors import SnapshotError
+from homekit_map.errors import SnapshotError, os_error_text
 from homekit_map.paths import default_snapshot_path, is_within
 from homekit_map.terminal import say
 
@@ -406,6 +406,17 @@ def resolved_destination(dest: Path) -> Path:
     return resolved_parent / dest.name
 
 
+def _about_source(exc: OSError, source: Path) -> bool:
+    """True when a failed file operation was on the live database or its folder."""
+    if exc.filename is None:
+        return True
+    # Compare resolved paths: the error may name the resolved source, and on
+    # macOS /var and /tmp are links to /private.
+    failed = Path(os.fsdecode(exc.filename)).expanduser().resolve()
+    database = source.expanduser().resolve()
+    return failed == database or failed == database.parent or database.parent in failed.parents
+
+
 def run_backup(source: Path, dest: Path) -> int:
     """Copy source to dest and print what happened. Returns a process status."""
     source = source.expanduser()
@@ -432,17 +443,29 @@ def run_backup(source: Path, dest: Path) -> int:
             "shm": sha256_file(shm) if shm.exists() else None,
         }
         mode, archived = snapshot(source, dest)
-    except FileNotFoundError:
-        say(f"Database not found: {source}")
+    except FileNotFoundError as exc:
+        if _about_source(exc, source):
+            say(f"Database not found: {source}")
+        else:
+            say(f"Could not write the snapshot: {os_error_text(exc)}")
         return 1
-    except PermissionError:
-        say("Cannot read the HomeKit database. Grant Full Disk Access to the app running this command, then try again.")
-        return 2
+    except PermissionError as exc:
+        if _about_source(exc, source):
+            say("Cannot read the HomeKit database. Grant Full Disk Access to the app running this command, then try again.")
+            return 2
+        say(f"Could not write the snapshot: {os_error_text(exc)}")
+        return 1
     except sqlite3.OperationalError as exc:
         say(f"Could not read the database: {exc}")
         if "unable to open" in str(exc).lower():
             say("Grant Full Disk Access to the app running this command, then try again.")
             return 2
+        return 1
+    except sqlite3.DatabaseError as exc:
+        say(f"Could not read the database: {exc}")
+        return 1
+    except OSError as exc:
+        say(f"Could not write the snapshot: {os_error_text(exc)}")
         return 1
     except SnapshotError as exc:
         say(str(exc))
