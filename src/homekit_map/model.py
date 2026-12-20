@@ -24,9 +24,11 @@ from homekit_map.schema import (
     TRIGGER_OWNED,
     StoreSchema,
     column_or_null,
+    first_column,
     is_active,
     load_schema,
     model_key,
+    numbered_columns,
     quote_ident,
     table_columns,
     text_or_none,
@@ -187,18 +189,23 @@ def _sets(connection: sqlite3.Connection, schema: StoreSchema) -> dict[int, Acti
 def _actions(connection: sqlite3.Connection, schema: StoreSchema, names: Names) -> tuple[Action, ...]:
     actions = table_columns(connection, "ZMKFACTION")
     characteristics = table_columns(connection, "ZMKFCHARACTERISTIC")
+    # Each kind of action has its own columns, and a store has only the kinds it uses.
+    service_column = column_or_null(actions, "a", "ZSERVICE")
+    characteristic_column = column_or_null(actions, "a", "ZCHARACTERISTICID")
     rows = connection.execute(
         f"""
         SELECT a.Z_PK AS pk, a.Z_ENT AS entity, a.ZACTIONSET AS set_pk,
-               COALESCE(a.ZACCESSORY1, a.ZACCESSORY2, a.ZACCESSORY) AS accessory,
-               a.ZSERVICE AS service, a.ZCHARACTERISTICID AS characteristic_id, a.ZTARGETVALUE AS target,
-               a.ZNATURALLIGHTINGENABLEDFIELD AS lighting, a.ZDATA AS data,
+               {first_column('a', numbered_columns(actions, 'ZACCESSORY'))} AS accessory,
+               {service_column} AS service, {characteristic_column} AS characteristic_id,
+               {column_or_null(actions, 'a', 'ZTARGETVALUE')} AS target,
+               {column_or_null(actions, 'a', 'ZNATURALLIGHTINGENABLEDFIELD')} AS lighting,
+               {column_or_null(actions, 'a', 'ZDATA')} AS data,
                {column_or_null(actions, 'a', 'ZSTATE')} AS state,
                c.ZMANUFACTURERDESCRIPTION AS characteristic, c.ZFORMAT AS format, c.ZUNITS AS units,
                {column_or_null(characteristics, 'c', 'ZTYPE')} AS characteristic_type
         FROM ZMKFACTION a
         LEFT JOIN ZMKFCHARACTERISTIC c
-          ON c.ZSERVICE = a.ZSERVICE AND c.ZINSTANCEID = a.ZCHARACTERISTICID
+          ON c.ZSERVICE = {service_column} AND c.ZINSTANCEID = {characteristic_column}
         WHERE a.ZACTIONSET IS NOT NULL
         ORDER BY a.Z_PK
         """

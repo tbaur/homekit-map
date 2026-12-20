@@ -20,15 +20,20 @@ from xml.parsers.expat import ExpatError
 from homekit_map.events import Event
 from homekit_map.model import Action, Model, load_model
 from homekit_map.names import Names, load_names
-from homekit_map.schema import TRIGGER_CLASS_LABELS, column_or_null, quote_ident, table_columns, text_or_none
+from homekit_map.schema import (
+    TRIGGER_CLASS_LABELS,
+    column_or_null,
+    numbered_columns,
+    quote_ident,
+    table_columns,
+    text_or_none,
+)
 
 _CAMERA_BULLETINS = {
     "MKFCameraAccessModeBulletinRegistration": "camera access mode",
     "MKFCameraReachabilityBulletinRegistration": "camera reachability",
     "MKFCameraSignificantEventBulletinRegistration": "camera activity",
 }
-# CoreData gives each kind of registration its own accessory column, numbered per store.
-_BULLETIN_ACCESSORY_COLUMNS = ("ZACCESSORY", "ZACCESSORY1", "ZACCESSORY2", "ZACCESSORY3")
 # On an accessory, more than this many triggers that read the same become one line with a count.
 _GROUPED_TRIGGERS = 3
 _TRIGGER_ROLES = frozenset(TRIGGER_CLASS_LABELS.values())
@@ -503,9 +508,8 @@ def _camera_columns(connection: sqlite3.Connection, model: Model, columns: froze
         entity = model.schema.classes.get(class_name)
         if entity is None:
             continue
-        for column in _BULLETIN_ACCESSORY_COLUMNS:
-            if column not in columns:
-                continue
+        # CoreData gives each kind of registration its own accessory column, numbered per store.
+        for column in numbered_columns(columns, "ZACCESSORY"):
             row = connection.execute(
                 f"SELECT 1 FROM ZMKFBULLETINREGISTRATION WHERE Z_ENT = ? AND {quote_ident(column)} IS NOT NULL LIMIT 1",
                 (entity,),
