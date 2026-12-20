@@ -21,7 +21,7 @@ import sqlite3
 import stat
 import tempfile
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -333,7 +333,8 @@ def _archive_snapshot(dest: Path, source: Path, work: Path) -> Path:
     it is whole, so an interrupted run never leaves a short version file.
     """
     versions = dest.parent / "versions"
-    stamp = datetime.fromtimestamp(dest.stat().st_mtime).strftime("%Y%m%d-%H%M%S")
+    # UTC, marked with Z, so versions sort in time order across clock changes and travel.
+    stamp = datetime.fromtimestamp(dest.stat().st_mtime, tz=UTC).strftime("%Y%m%d-%H%M%SZ")
     live_dir = source.resolve().parent
     private_folder(versions)
     archive = _unique_version(versions, stamp)

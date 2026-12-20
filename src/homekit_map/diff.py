@@ -14,9 +14,11 @@ every automation that uses it look edited.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from homekit_map.about import step_of, step_text
@@ -145,20 +147,52 @@ def _pair(current: Path, tokens: list[str]) -> tuple[Path, Path, str, str]:
         if not current.is_file():
             raise SnapshotError(f"No current snapshot at {current.name}.")
         older = _resolve(current, tokens[0])
-        return older, current, older.stem, "current"
+        return older, current, _shown(older, current), "current"
     older = _resolve(current, tokens[0])
     newer = _resolve(current, tokens[1])
-    return older, newer, older.stem, newer.stem
+    return older, newer, _shown(older, current), _shown(newer, current)
+
+
+def _shown(path: Path, current: Path) -> str:
+    return "current" if path == current else path.stem
+
+
+# A version name: the snapshot's time, then Z when that time is UTC, then -2,
+# -3 and so on when the same second was already taken. Versions before the
+# Z was added are in the Mac's local time.
+_VERSION_NAME = re.compile(r"^(\d{8}-\d{6})(Z?)(?:-(\d+))?$")
+
+
+def _version_order(path: Path) -> tuple[float, int, str]:
+    """Sort versions by the moment in their name, then by the -N that follows it.
+
+    Sorting the names as text puts X-10 before X-2, and a local time from
+    before a clock change or a time zone change can sort after a later one.
+    """
+    match = _VERSION_NAME.match(path.stem)
+    if match is not None:
+        try:
+            moment = datetime.strptime(match[1], "%Y%m%d-%H%M%S")
+        except ValueError:
+            match = None
+    if match is None:
+        return (path.stat().st_mtime, 0, path.stem)
+    seconds = moment.replace(tzinfo=UTC).timestamp() if match[2] else moment.astimezone().timestamp()
+    return (seconds, int(match[3] or 1), path.stem)
 
 
 def _saved(current: Path) -> list[Path]:
     folder = current.parent / "versions"
     if not folder.is_dir():
         return []
-    return sorted(path for path in folder.glob("*.sqlite") if path.is_file())
+    return sorted((path for path in folder.glob("*.sqlite") if path.is_file()), key=_version_order)
 
 
 def _resolve(current: Path, token: str) -> Path:
+    if token == "current":
+        if not current.is_file():
+            raise SnapshotError(f"No current snapshot at {current.name}.")
+        return current
     direct = Path(token)
     if direct.is_file():
         return direct
@@ -166,9 +200,12 @@ def _resolve(current: Path, token: str) -> Path:
     named = folder / f"{token}.sqlite"
     if named.is_file():
         return named
-    matches = sorted(folder.glob(f"{token}*.sqlite")) if folder.is_dir() else []
+    matches = sorted(folder.glob(f"{token}*.sqlite"), key=_version_order) if folder.is_dir() else []
     if len(matches) == 1:
         return matches[0]
+    if matches:
+        names = ", ".join(path.stem for path in matches)
+        raise SnapshotError(f"{token} matches more than one version: {names}. Give more of the name.")
     raise SnapshotError(f"No snapshot version matches {token}.")
 
 
