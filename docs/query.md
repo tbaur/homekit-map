@@ -136,17 +136,17 @@ Scenes here are user-defined scenes that no automation runs. Built-in scenes are
 
 ```text
 versions:
-  20260101-000000
+  20260101-000000Z
   current
 ```
 
 ```text
-compared: 20260101-000000 -> current
+compared: 20260101-000000Z -> current
 no changes
 ```
 
 ```text
-compared: 20260101-000000 -> current
+compared: 20260101-000000Z -> current
 accessories:
   renamed: Lamp -> Example Lamp
   moved: Example Lamp  Zone One -> Zone Two
@@ -165,7 +165,7 @@ scenes:
     + action  Lamp  adaptive lighting on
 ```
 
-`diff` with no arguments compares the newest saved snapshot with `current`. One stamp compares that version with `current`. Two stamps compare those two versions. `diff versions` lists the saved copies, then `current`. A change is one of `added`, `removed`, `renamed`, `moved` (an accessory changed rooms), `changed` (an automation was enabled or disabled), or `edited` (something inside an automation or scene changed). An accessory that was renamed and moved gets both lines.
+`diff` with no arguments compares the newest saved snapshot with `current`. One stamp compares that version with `current`. Two stamps compare those two versions, and either one can be `current`. A stamp can be the start of a name, as long as only one version starts that way. Versions are listed and compared in time order. A name ends in `Z` because the time is UTC. `diff versions` lists the saved copies, then `current`. A change is one of `added`, `removed`, `renamed`, `moved` (an accessory changed rooms), `changed` (an automation was enabled or disabled), or `edited` (something inside an automation or scene changed). An accessory that was renamed and moved gets both lines.
 
 Under `edited`, a line that starts with `-` was there before, and a line that starts with `+` is there now. An edit can be a trigger, a condition, a Turn Off setting, an action, or a scene that an automation runs. Renaming an accessory does not mark the automations that use it as edited.
 

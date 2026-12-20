@@ -91,7 +91,7 @@ bin/homekit-map diff
 bin/homekit-map diff versions
 ```
 
-`diff` compares the current snapshot with the newest file in `data/versions/`. Pass one stamp to compare that version with current, or two stamps to compare those versions. `diff versions` lists the saved copies, then `current`. When nothing has changed, `diff` says `no changes`.
+`diff` compares the current snapshot with the newest file in `data/versions/`. Pass one stamp to compare that version with current, or two stamps to compare those versions. A stamp can be the start of a version's name, or `current`. Version names are UTC times, such as `20260101-000000Z`. `diff versions` lists the saved copies, then `current`. When nothing has changed, `diff` says `no changes`.
 
 It covers accessories, services, rooms, automations, and scenes, including HomePods, Apple TVs, and AirPlay speakers. A service is one tile of an accessory in the Home app, such as one outlet of a power strip. Renaming a tile often changes only the service, so a renamed service is listed with `accessory=` and the accessory's own name. A renamed room is one line, and the accessories in it are not reported as moved. Each object is matched by HomeKit's own id, so a rename shows as a rename and not as a remove and an add.
 
