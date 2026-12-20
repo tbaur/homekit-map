@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from homekit_map.errors import SnapshotError
-from homekit_map.paths import LIVE_HOMEKIT_DIR, is_within
+from homekit_map.paths import ACCOUNT_HOMEKIT_DIR, LIVE_HOMEKIT_DIR, is_live
 
 ACTION_CLASS_LABELS = {
     "MKFAppleMediaAccessoryPowerAction": "media power",
@@ -170,8 +170,7 @@ def open_readonly(path: Path) -> sqlite3.Connection:
         raise SnapshotError(
             f"No snapshot at {path}. From the repo, run: homekit-map backup"
         ) from exc
-    live = LIVE_HOMEKIT_DIR.expanduser().resolve()
-    if is_within(resolved, live):
+    if is_live(resolved, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR):
         raise SnapshotError(
             "Refusing to open the live HomeKit database. "
             "Query the snapshot in data/core.sqlite."

@@ -14,22 +14,31 @@ cannot replace the live database.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import sqlite3
 import stat
+import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
 from homekit_map.errors import SnapshotError
-from homekit_map.paths import is_within
+from homekit_map.paths import default_snapshot_path, is_within
 from homekit_map.terminal import say
 
 COPY_CHUNK = 1024 * 1024
-BACKUP_PAGES = 32
-BACKUP_SLEEP_SECONDS = 0.05
 SQLITE_MAGIC = b"SQLite format 3\x00"
+# Each backup builds its copy in a fresh private folder next to the snapshot,
+# so no file a killed run left behind, such as a rollback journal, can touch it.
+WORK_PREFIX = ".homekit-map-work-"
+# A work folder this old belongs to a run that was killed, not one in progress.
+STALE_WORK_SECONDS = 3600
+# Older versions built the copy next to the snapshot, as core.sqlite.partial,
+# where SQLite could leave these files beside it.
+LEGACY_PARTIAL_SUFFIXES = (".partial", ".partial-journal", ".partial-wal", ".partial-shm")
 
 
 def sqlite_readonly_uri(path: Path) -> str:
@@ -102,6 +111,41 @@ def unlink_snapshot(path: Path, source: Path) -> None:
     path.unlink()
 
 
+def flush_file(path: Path) -> None:
+    """Wait until the file's bytes are on disk, so a crash cannot leave a renamed but empty file."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        # On macOS only F_FULLFSYNC asks the drive to write its cache out.
+        # Some file systems do not support it, and then fsync is the best there is.
+        full_fsync = getattr(fcntl, "F_FULLFSYNC", None)
+        if full_fsync is None:
+            os.fsync(fd)
+        else:
+            try:
+                fcntl.fcntl(fd, full_fsync)
+            except OSError:
+                os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def flush_folder(path: Path) -> None:
+    """Write a folder's entries to disk, so a rename in it survives a crash."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def private_folder(path: Path) -> None:
+    """Create a folder only this user can open, or make an existing one so."""
+    if path.is_symlink():
+        raise SnapshotError(f"Refusing to follow a symlink: {path}")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(path, 0o700)
+
+
 def write_all(fd: int, chunk: bytes) -> None:
     view = memoryview(chunk)
     while view:
@@ -144,6 +188,10 @@ def seal_snapshot(dest: Path, source: Path) -> None:
         if integrity is None or integrity[0] != "ok":
             detail = integrity[0] if integrity else "no result"
             raise SnapshotError(f"Snapshot failed its integrity check: {detail}")
+        # An empty database passes the integrity check. It must never replace a real snapshot.
+        tables = connection.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()
+        if tables is None or tables[0] == 0:
+            raise SnapshotError("The copy has no tables, so the snapshot was not replaced. Run this again.")
     finally:
         connection.close()
     os.chmod(dest, 0o600)
@@ -164,7 +212,9 @@ def backup_with_sqlite(source: Path, partial: Path) -> None:
         _require_query_only(src)
         dst = sqlite3.connect(partial)
         try:
-            src.backup(dst, pages=BACKUP_PAGES, sleep=BACKUP_SLEEP_SECONDS)
+            # One step copies every page under one read. A WAL reader does not
+            # block HomeKit's writer, and a commit cannot restart the copy.
+            src.backup(dst, pages=-1)
             _require_query_only(src)
         finally:
             dst.close()
@@ -181,10 +231,35 @@ def create_partial(partial: Path) -> None:
     os.close(fd)
 
 
-def remove_partial(partial: Path, source: Path) -> None:
-    for suffix in ("", "-wal", "-shm"):
-        candidate = Path(f"{partial}{suffix}") if suffix else partial
-        unlink_snapshot(candidate, source)
+def make_work_folder(folder: Path, source: Path) -> Path:
+    """A new private folder next to the snapshot for one run's copies."""
+    work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=folder))
+    if is_within(work.resolve(), source.resolve().parent):
+        work.rmdir()
+        raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {work}")
+    return work
+
+
+def remove_work_folder(work: Path, source: Path) -> None:
+    """Delete a work folder and the files in it. It only ever holds this tool's copies."""
+    if work.is_symlink() or not work.is_dir():
+        return
+    for entry in work.iterdir():
+        unlink_snapshot(entry, source)
+    work.rmdir()
+
+
+def clear_leftovers(dest: Path, source: Path) -> None:
+    """Delete what a killed run left next to the snapshot. None of it is the live database.
+
+    Only this tool's own names count. The folder can be any folder --dest names.
+    """
+    now = time.time()
+    for work in dest.parent.glob(f"{WORK_PREFIX}*"):
+        if work.is_dir() and not work.is_symlink() and now - work.lstat().st_mtime > STALE_WORK_SECONDS:
+            remove_work_folder(work, source)
+    for suffix in LEGACY_PARTIAL_SUFFIXES:
+        unlink_snapshot(dest.parent / f"{dest.name}{suffix}", source)
 
 
 def snapshot(source: Path, dest: Path) -> tuple[str, Path | None]:
@@ -203,13 +278,12 @@ def snapshot(source: Path, dest: Path) -> tuple[str, Path | None]:
     assert_regular_database(source)
     assert_destination_allowed(source, dest)
 
-    partial = dest.parent / f"{dest.name}.partial"
-    assert_destination_allowed(source, partial)
-    # A crashed run can leave this file. It is not the live database.
-    unlink_snapshot(partial, source)
+    clear_leftovers(dest, source)
+    work = make_work_folder(dest.parent, source)
+    partial = work / dest.name
     wal = source.parent / f"{source.name}-wal"
-    finished = False
     try:
+        assert_destination_allowed(source, partial)
         create_partial(partial)
         if wal.exists():
             mode = "backup"
@@ -230,48 +304,48 @@ def snapshot(source: Path, dest: Path) -> tuple[str, Path | None]:
                     "The partial snapshot was discarded. Run this again."
                 )
         seal_snapshot(partial, source)
-        for suffix in ("-wal", "-shm"):
-            unlink_snapshot(Path(f"{partial}{suffix}"), source)
         archived = None
         if dest.is_file():
             if sha256_file(dest) == sha256_file(partial):
-                unlink_snapshot(partial, source)
-                finished = True
-                return "same", _keep_baseline(dest, source)
-            archived = _archive_snapshot(dest, source)
+                os.chmod(dest, 0o600)
+                return "same", _keep_baseline(dest, source, work)
+            archived = _archive_snapshot(dest, source, work)
+        flush_file(partial)
         os.replace(partial, dest)
-        os.chmod(dest, 0o600)
-        finished = True
+        flush_folder(dest.parent)
     finally:
-        if not finished:
-            remove_partial(partial, source)
+        remove_work_folder(work, source)
     return mode, archived
 
 
-def _keep_baseline(dest: Path, source: Path) -> Path | None:
+def _keep_baseline(dest: Path, source: Path, work: Path) -> Path | None:
     """Keep one copy of an unchanged snapshot when nothing older is saved."""
     versions = dest.parent / "versions"
     if versions.is_dir() and any(path.is_file() for path in versions.glob("*.sqlite")):
         return None
-    return _archive_snapshot(dest, source)
+    return _archive_snapshot(dest, source, work)
 
 
-def _archive_snapshot(dest: Path, source: Path) -> Path:
-    """Copy the current snapshot aside before it is replaced."""
+def _archive_snapshot(dest: Path, source: Path, work: Path) -> Path:
+    """Copy the current snapshot aside before it is replaced.
+
+    The copy is made in the work folder and renamed into versions/ only when
+    it is whole, so an interrupted run never leaves a short version file.
+    """
     versions = dest.parent / "versions"
     stamp = datetime.fromtimestamp(dest.stat().st_mtime).strftime("%Y%m%d-%H%M%S")
-    archive = _unique_version(versions, stamp)
     live_dir = source.resolve().parent
+    private_folder(versions)
+    archive = _unique_version(versions, stamp)
     if archive == source.resolve() or is_within(archive, live_dir):
         raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {archive}")
-    versions.mkdir(parents=True, exist_ok=True)
     assert_destination_allowed(source, archive)
-    create_partial(archive)
-    try:
-        copy_bytes(dest, archive)
-    except Exception:
-        unlink_snapshot(archive, source)
-        raise
+    copy = work / "version.sqlite"
+    create_partial(copy)
+    copy_bytes(dest, copy)
+    flush_file(copy)
+    os.replace(copy, archive)
+    flush_folder(versions)
     return archive
 
 
@@ -347,7 +421,9 @@ def run_backup(source: Path, dest: Path) -> int:
         if landed == resolved or is_within(landed, resolved.parent):
             raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {landed}")
         if not dest.parent.is_dir():
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            private_folder(dest.parent)
+        elif dest.parent.resolve() == default_snapshot_path().parent.resolve():
+            private_folder(dest.parent)
         wal = resolved.parent / f"{resolved.name}-wal"
         shm = resolved.parent / f"{resolved.name}-shm"
         before = {
