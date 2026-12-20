@@ -15,6 +15,7 @@ double, and 0x40 to 0x60 for a short string. Numbers are little-endian.
 from __future__ import annotations
 
 import json
+import math
 import plistlib
 import struct
 from dataclasses import dataclass
@@ -200,7 +201,10 @@ def _short_type(kind: bytes | None) -> int:
 
 
 def _format_number(number: float | int, units: str | None) -> str:
-    if isinstance(number, float) and abs(number - round(number)) < 1e-6:
+    if isinstance(number, float) and not math.isfinite(number):
+        # NaN and infinity cannot be rounded. Show them as Python spells them.
+        text = str(number)
+    elif isinstance(number, float) and abs(number - round(number)) < 1e-6:
         text = str(round(number))
     elif isinstance(number, float):
         text = f"{number:.4g}" if abs(number) < 10000 else str(round(number))

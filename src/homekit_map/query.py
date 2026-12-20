@@ -544,25 +544,38 @@ def _shortcut_text(data: bytes) -> str:
     except (ValueError, ExpatError):
         return data.decode("utf-8", errors="replace")
     strings: list[str] = []
-    _collect_strings(loaded, strings, 0)
+    _collect_strings(loaded, strings, 0, {})
     return "\n".join(strings)
 
 
-def _collect_strings(node: object, found: list[str], depth: int) -> None:
+def _collect_strings(node: object, found: list[str], depth: int, seen: dict[int, object]) -> None:
+    """Add every string under node to found.
+
+    plistlib returns one Python object for an object that a binary plist names
+    from several places, and that object can contain itself. Each container is
+    walked once, so a small plist cannot make the walk run for ever. seen keeps
+    each container alive, so its id cannot be reused by a later one.
+    """
     if depth > 64:
         return
     if isinstance(node, str):
         found.append(node)
-    elif isinstance(node, dict):
+        return
+    if not isinstance(node, dict | list | tuple | bytes):
+        return
+    if id(node) in seen:
+        return
+    seen[id(node)] = node
+    if isinstance(node, dict):
         for key, value in node.items():
-            _collect_strings(key, found, depth + 1)
-            _collect_strings(value, found, depth + 1)
+            _collect_strings(key, found, depth + 1, seen)
+            _collect_strings(value, found, depth + 1, seen)
     elif isinstance(node, list | tuple):
         for value in node:
-            _collect_strings(value, found, depth + 1)
-    elif isinstance(node, bytes) and node.startswith(b"bplist"):
+            _collect_strings(value, found, depth + 1, seen)
+    elif node.startswith(b"bplist"):
         try:
-            _collect_strings(plistlib.loads(node), found, depth + 1)
+            _collect_strings(plistlib.loads(node), found, depth + 1, seen)
         except (ValueError, ExpatError):
             return
 
