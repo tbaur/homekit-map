@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.2](https://github.com/tbaur/homekit-map/compare/v1.2.1...v1.2.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* never let a backup overwrite HomeKit's own database ([#31](https://github.com/tbaur/homekit-map/issues/31)) ([3a48b27](https://github.com/tbaur/homekit-map/commit/3a48b272571f421efc5a7b5ed4043206205df5b2))
+* use plainer words in the docs and the tool's messages ([#33](https://github.com/tbaur/homekit-map/issues/33)) ([5ee9ec3](https://github.com/tbaur/homekit-map/commit/5ee9ec3bdad8e7e8f3bc47a563049008cd5e4aac))
+
 ## [1.2.1](https://github.com/tbaur/homekit-map/compare/v1.2.0...v1.2.1) (2026-12-20)
 
 
