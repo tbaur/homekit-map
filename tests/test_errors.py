@@ -46,13 +46,23 @@ class ErrorMessageTests(unittest.TestCase):
         self.assertNotIn("Traceback", stderr.getvalue())
         return status, stdout.getvalue(), stderr.getvalue()
 
+    def test_a_backup_without_a_wal_file_does_not_say_that_one_is_unchanged(self) -> None:
+        self.assertFalse(self.live.with_name("core.sqlite-wal").exists())
+        status, _, stderr = self.run_cli(
+            "backup", "--source", str(self.live), "--dest", str(self.root / "data" / "core.sqlite")
+        )
+        self.assertEqual(status, 0)
+        self.assertIn("there's no -wal file", stderr)
+        self.assertIn("The backup didn't change the database it copied.", stderr)
+        self.assertNotIn("its -wal file", stderr)
+
     def test_a_file_that_is_not_sqlite(self) -> None:
         text = self.root / "notes.txt"
         text.write_text("not a database\n" * 200)
         status, stdout, stderr = self.run_cli("search", "Outlet", "--db", str(text))
         self.assertEqual(status, 1)
         self.assertEqual(stdout, "")
-        self.assertIn("Could not read the snapshot", stderr)
+        self.assertIn("Couldn't read the snapshot", stderr)
 
     def test_a_damaged_version_file(self) -> None:
         dest = self.root / "data" / "core.sqlite"
@@ -63,14 +73,14 @@ class ErrorMessageTests(unittest.TestCase):
         (versions / "20240101-000000.sqlite").write_bytes(b"SQLite format 3\x00" + b"\xff" * 4080)
         status, _, stderr = self.run_cli("diff", "20240101-000000", "--db", str(dest))
         self.assertEqual(status, 1)
-        self.assertIn("Could not read the snapshot", stderr)
+        self.assertIn("Couldn't read the snapshot", stderr)
 
     def test_a_destination_under_a_file(self) -> None:
         blocker = self.root / "file.txt"
         blocker.write_text("x")
         status, _, stderr = self.run_cli("backup", "--source", str(self.live), "--dest", str(blocker / "core.sqlite"))
         self.assertEqual(status, 1)
-        self.assertIn("Could not write the snapshot", stderr)
+        self.assertIn("Couldn't write the snapshot", stderr)
 
     @unittest.skipIf(AS_ROOT, "root can write to a read-only folder")
     def test_an_unwritable_destination_is_not_a_full_disk_access_problem(self) -> None:
@@ -79,7 +89,7 @@ class ErrorMessageTests(unittest.TestCase):
         os.chmod(data, 0o500)
         status, _, stderr = self.run_cli("backup", "--source", str(self.live), "--dest", str(data / "core.sqlite"))
         self.assertEqual(status, 1)
-        self.assertIn("Could not write the snapshot", stderr)
+        self.assertIn("Couldn't write the snapshot", stderr)
         self.assertNotIn("Full Disk Access", stderr)
 
     @unittest.skipIf(AS_ROOT, "root can read a file with no permissions")
@@ -97,7 +107,7 @@ class ErrorMessageTests(unittest.TestCase):
         os.chmod(locked, 0o500)
         status, _, stderr = self.run_cli("extract", "--db", str(self.live), "--output", str(locked / "export.json"))
         self.assertEqual(status, 1)
-        self.assertIn("Could not finish", stderr)
+        self.assertIn("Couldn't finish", stderr)
 
     def test_control_c_stops_quietly(self) -> None:
         with patch("homekit_map.cli._print_search", side_effect=KeyboardInterrupt):

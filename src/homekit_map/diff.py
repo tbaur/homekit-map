@@ -135,17 +135,19 @@ def diff_current(current: Path | None = None, tokens: list[str] | None = None) -
 def _pair(current: Path, tokens: list[str]) -> tuple[Path, Path, str, str]:
     saved = _saved(current)
     if len(tokens) > 2:
-        raise SnapshotError("diff takes the current snapshot, one version, or two versions.")
+        raise SnapshotError("diff compares two snapshots, so give it no more than two versions.")
     if not tokens:
-        if not current.is_file() or not saved:
+        if not current.is_file():
+            raise SnapshotError(f"There's no current snapshot at {current.name}. Run backup first.")
+        if not saved:
             raise SnapshotError(
-                "Need two snapshots to compare. The next backup keeps this copy."
+                "You need two snapshots to compare. Run backup again, and it keeps the one you have now."
             )
         older = saved[-1]
         return older, current, older.stem, "current"
     if len(tokens) == 1:
         if not current.is_file():
-            raise SnapshotError(f"No current snapshot at {current.name}.")
+            raise SnapshotError(f"There's no current snapshot at {current.name}. Run backup first.")
         older = _resolve(current, tokens[0])
         return older, current, _shown(older, current), "current"
     older = _resolve(current, tokens[0])
@@ -191,7 +193,7 @@ def _saved(current: Path) -> list[Path]:
 def _resolve(current: Path, token: str) -> Path:
     if token == "current":
         if not current.is_file():
-            raise SnapshotError(f"No current snapshot at {current.name}.")
+            raise SnapshotError(f"There's no current snapshot at {current.name}. Run backup first.")
         return current
     direct = Path(token)
     if direct.is_file():
@@ -205,8 +207,8 @@ def _resolve(current: Path, token: str) -> Path:
         return matches[0]
     if matches:
         names = ", ".join(path.stem for path in matches)
-        raise SnapshotError(f"{token} matches more than one version: {names}. Give more of the name.")
-    raise SnapshotError(f"No snapshot version matches {token}.")
+        raise SnapshotError(f"{token} matches more than one version: {names}. Type more of the name.")
+    raise SnapshotError(f"There's no version that starts with {token}. To see them all, run diff versions.")
 
 
 def _section(

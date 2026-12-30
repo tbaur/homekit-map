@@ -85,6 +85,11 @@ class VersionOrderTests(unittest.TestCase):
         )
         self.assertIn("compared: current -> 20260101-000000Z", diff_current(self.current, ["current", "20260101"]))
 
+    def test_without_a_snapshot_diff_says_to_run_backup_first(self) -> None:
+        self.current.unlink()
+        with self.assertRaisesRegex(SnapshotError, "no current snapshot at core.sqlite. Run backup first"):
+            diff_current(self.current, [])
+
     def test_a_stamp_that_matches_two_versions_says_so(self) -> None:
         self.save("20260101-000000Z")
         self.save("20260102-000000Z")

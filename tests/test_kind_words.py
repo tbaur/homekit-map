@@ -68,12 +68,12 @@ class KindWordTests(unittest.TestCase):
         status, stdout, stderr = self.run_cli("day", "tuesdy")
         self.assertEqual(status, 1)
         self.assertEqual(stdout, "")
-        self.assertIn("Give a weekday", stderr)
+        self.assertIn("For a day, try tuesday", stderr)
 
     def test_unused_with_a_name_that_matches_nothing(self) -> None:
         status, _, stderr = self.run_cli("unused", "Nothing")
         self.assertEqual(status, 1)
-        self.assertIn("does not take a name", stderr)
+        self.assertIn("run search unused on its own", stderr)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 ---
 name: Bug report
-about: Something does not work as described
+about: Something doesn't work the way it should
 title: ''
 labels: bug
 assignees: ''
 ---
 
-**Do not attach your snapshot or export.** Replace room, accessory, and person names with placeholders such as `Zone One` or `Outlet A`.
+**Please don't attach your snapshot or export.** Everyone can read this, so swap the names of rooms, accessories, and people for made-up ones, such as `Zone One` or `Outlet A`.
 
 ## What happened
 
@@ -25,5 +25,5 @@ assignees: ''
 ## Output
 
 ```
-Paste the redacted output here
+Paste the output here, with the names swapped
 ```

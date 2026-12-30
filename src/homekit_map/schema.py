@@ -107,7 +107,7 @@ def quote_ident(name: str) -> str:
     """Quote a CoreData identifier. Reject names this store would not use."""
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
     if not name.startswith("Z") or any(char not in allowed for char in name):
-        raise SnapshotError(f"Unexpected SQLite identifier: {name}")
+        raise SnapshotError(f"The database has a name in it that homekit-map didn't expect: {name}")
     return '"' + name + '"'
 
 
@@ -190,17 +190,18 @@ def is_active(value: object) -> bool:
 def open_readonly(path: Path) -> sqlite3.Connection:
     """Open a snapshot read-only. Refuse the live HomeKit directory."""
     if path.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {path}")
+        raise SnapshotError(f"{path} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     try:
         resolved = path.expanduser().resolve(strict=True)
     except FileNotFoundError as exc:
         raise SnapshotError(
-            f"No snapshot at {path}. From the repo, run: homekit-map backup"
+            f"There's no snapshot at {path}. "
+            "To make one in data/, run bin/homekit-map backup from the homekit-map folder."
         ) from exc
     if is_live(resolved, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR):
         raise SnapshotError(
-            "Refusing to open the live HomeKit database. "
-            "Query the snapshot in data/core.sqlite."
+            "That's HomeKit's live database, and homekit-map only opens copies of it. "
+            "Use the snapshot in data/core.sqlite."
         )
     connection = sqlite3.connect(_readonly_uri(resolved), uri=True)
     connection.row_factory = sqlite3.Row
@@ -208,7 +209,7 @@ def open_readonly(path: Path) -> sqlite3.Connection:
     query_only = connection.execute("PRAGMA query_only").fetchone()
     if query_only is None or query_only[0] != 1:
         connection.close()
-        raise SnapshotError("SQLite did not keep this database read-only. Stopped.")
+        raise SnapshotError("SQLite didn't keep the snapshot read-only, so homekit-map stopped.")
     return connection
 
 
@@ -217,12 +218,12 @@ def load_schema(connection: sqlite3.Connection) -> StoreSchema:
     try:
         rows = connection.execute("SELECT Z_ENT, Z_NAME FROM Z_PRIMARYKEY").fetchall()
     except sqlite3.OperationalError as exc:
-        raise SnapshotError("This file is not a HomeKit snapshot.") from exc
+        raise SnapshotError("This file isn't a HomeKit snapshot.") from exc
     classes = {str(row["Z_NAME"]): int(row["Z_ENT"]) for row in rows}
     missing = [name for name in _REQUIRED_CLASSES if name not in classes]
     if missing:
         raise SnapshotError(
-            "This HomeKit snapshot is missing entity types: " + ", ".join(missing)
+            "This snapshot doesn't have everything homekit-map needs. Missing: " + ", ".join(missing)
         )
     junction, action_column, trigger_column = _junction(connection)
     return StoreSchema(
@@ -268,7 +269,7 @@ def _junction(connection: sqlite3.Connection) -> tuple[str, str, str]:
             matches.append((name, action_columns[0], trigger_columns[0]))
     if len(matches) != 1:
         found = ", ".join(tables) if tables else "none"
-        raise SnapshotError(f"Could not find the trigger-to-action-set link. Tables: {found}")
+        raise SnapshotError(f"Couldn't find how this snapshot connects automations to their actions. Tables: {found}")
     return matches[0]
 
 
