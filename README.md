@@ -142,6 +142,10 @@ If you run `homekit-map` on its own, or with a command it doesn't know, it print
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the checks, and pull request titles, and [RELEASING.md](RELEASING.md) covers how a release is made. If you find a security problem, please report it privately. [SECURITY.md](SECURITY.md) explains how.
 
+## Trademarks
+
+homekit-map is an independent project. It is not affiliated with or endorsed by Apple. Apple, AirPlay, Apple TV, HomeKit, HomePod, Mac, and macOS are trademarks of Apple Inc.
+
 ## License
 
 Copyright 2026 tbaur
