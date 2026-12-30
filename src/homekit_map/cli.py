@@ -25,6 +25,8 @@ from homekit_map.paths import DEFAULT_SOURCE, default_export_path, default_snaps
 from homekit_map.schema import open_readonly
 from homekit_map.terminal import out, say
 
+_NOT_A_DAY = "Nothing matches that. For a day, try tuesday, weekdays, or weekends."
+
 _SEARCH_FORMS = """\
 search <name>
 search day [tuesday]
@@ -43,24 +45,24 @@ def main(argv: list[str] | None = None) -> int:
     argv = _rewrite_command(list(argv))
     parser = argparse.ArgumentParser(
         prog="homekit-map",
-        description="Map HomeKit: back up its database, then ask about the snapshot.",
+        description="A map of your HomeKit home. Back up its database, then ask questions about the copy.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_SEARCH_FORMS + "diff\ndiff versions\n",
     )
     sub = parser.add_subparsers(dest="command")
 
-    backup = sub.add_parser("backup", help="Copy the live database to data/core.sqlite")
+    backup = sub.add_parser("backup", help="Copy HomeKit's database to data/core.sqlite")
     backup.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     backup.add_argument("--dest", type=Path, default=None)
 
-    search = sub.add_parser("search", help="Ask about a name, a day, or what is unused")
+    search = sub.add_parser("search", help="Ask about a name, a day, or what nothing uses")
     _add_search_words(search)
 
-    compared = sub.add_parser("diff", help="Compare snapshots. diff versions lists them")
-    compared.add_argument("versions", nargs="*", help="versions, or one or two saved stamps.")
+    compared = sub.add_parser("diff", help="See what changed between snapshots. diff versions lists them")
+    compared.add_argument("versions", nargs="*", help="The word versions, to list them, or the names of one or two versions.")
     compared.add_argument("--db", type=Path, default=None)
 
-    extract = sub.add_parser("extract", help="Write data/export.json from the snapshot")
+    extract = sub.add_parser("extract", help="Write every accessory, and what uses it, to data/export.json")
     extract.add_argument("--db", type=Path, default=None)
     extract.add_argument("--output", type=Path, default=None)
 
@@ -82,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except sqlite3.DatabaseError as exc:
         # Also a file that is not SQLite, or a damaged copy in data/versions/.
-        say(f"Could not read the snapshot: {exc}")
+        say(f"Couldn't read the snapshot: {exc}")
         return 1
     except BrokenPipeError:
         # The reader went away, as `search ... | head` does. Python would print an
@@ -92,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         os.close(devnull)
         return 1
     except OSError as exc:
-        say(f"Could not finish: {os_error_text(exc)}")
+        say(f"Couldn't finish: {os_error_text(exc)}")
         return 1
     except KeyboardInterrupt:
         say("Stopped.")
@@ -117,7 +119,7 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         out(diff_current(args.db, args.versions))
         return 0
-    say(f"Unknown command: {args.command}")
+    say(f"There's no command called {args.command}.")
     return 1
 
 
@@ -147,7 +149,7 @@ def _add_search_words(parser: argparse.ArgumentParser, dest: str = "name") -> No
     parser.add_argument(
         dest,
         nargs="*",
-        help="Words to search for. Quotes are optional.",
+        help="What to search for. Most names don't need quotes.",
     )
     parser.add_argument("--db", type=Path, default=None)
 
@@ -169,14 +171,14 @@ def _print_search(database: Path | None, name: str) -> int:
     if kind == "day":
         if needle.strip() and parse_weekday(needle) is None:
             # Not a weekday, so day may start a name, such as Day Lamp.
-            return _print_name_or(database, name, "Give a weekday, such as tuesday, weekdays, or weekends.")
+            return _print_name_or(database, name, _NOT_A_DAY)
         return _print_day(database, needle)
     if kind == "unused":
         if needle.strip():
-            return _print_name_or(database, name, "search unused does not take a name.")
+            return _print_name_or(database, name, "Nothing matches that. To see what nothing uses, run search unused on its own.")
         return _print_query(database, format_unused)
     if not needle.strip():
-        say("Give part of a name.")
+        say("Add part of the name you're looking for.")
         return 1
     connection = open_readonly(_database(database))
     try:
@@ -206,7 +208,7 @@ def _print_day(database: Path | None, text: str) -> int:
     if text.strip():
         weekday = parse_weekday(text)
         if weekday is None:
-            say("Give a weekday, such as tuesday, weekdays, or weekends.")
+            say(_NOT_A_DAY)
             return 1
     return _print_query(database, lambda connection: format_day(connection, weekday))
 

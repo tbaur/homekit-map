@@ -7,33 +7,33 @@
 [![macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](https://www.apple.com/macos/)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](pyproject.toml)
 
-A map of HomeKit: its accessories, rooms, automations, and scenes, and how they connect.
+A map of your HomeKit home: the accessories, rooms, automations, and scenes in it, and how they connect.
 
 ## Why it exists
 
-The Home app shows one thing at a time. You can open an automation and see what it does. You cannot ask the reverse: which automations turn this light on, what runs on a Tuesday evening, or which accessories nothing uses. Once a home has a few dozen accessories and automations, it gets hard to know why a light came on, or what breaks if you remove a device. The data to answer that already exists in HomeKit's database on your Mac.
+The Home app shows you one thing at a time. You can open an automation and see what it does, but you can't ask the reverse: which automations turn this light on, what runs on a Tuesday evening, or which accessories nothing uses. Once you have a few dozen accessories and automations, it's hard to say why a light came on, or what will break if you take a device out. The answers are already on your Mac, in HomeKit's own database.
 
 ## What it does
 
-homekit-map copies that database without writing to it, then answers questions from the copy:
+homekit-map copies that database without writing to it, and answers your questions from the copy:
 
-- **Search** any accessory, room, automation, or scene. An accessory shows every automation and scene that touches it, with the trigger, the conditions, the value it sets, and when it turns off.
-- **Schedule** lists what runs by time of day, sunrise, sunset, and presence, for the week or a day.
-- **Unused** lists accessories that no automation or scene uses, automations that are turned off or can never do anything, and scenes nothing runs.
+- **Search** for any accessory, room, automation, or scene. For an accessory, you see every automation and scene that touches it: what starts it, its conditions, the value it sets, and when it turns off.
+- **Schedule** shows what runs by time of day, sunrise, sunset, and presence, for the whole week or for one day.
+- **Unused** finds accessories that no automation or scene uses, automations that are turned off or can never do anything, and scenes that nothing runs.
 - **Diff** shows what changed between two backups: what was added, removed, renamed, moved to another room, or turned on or off, and what changed inside an automation or scene.
-- **Extract** writes the whole map to JSON for your own scripts.
+- **Extract** writes every accessory, and what uses it, to a JSON file for your own scripts.
 
 It only reads. It never changes your home, and it never talks to your accessories or to Apple.
 
 ## Where the data lives
 
-The live database stays in `~/Library/HomeKit`. Commands after `backup` read `data/` next to this project. `data/` is gitignored. It contains pairing material and the names of your rooms and accessories.
+HomeKit keeps its live database in `~/Library/HomeKit`, and it stays there. `backup` puts a copy in this project's `data/` folder, and every other command reads that copy. The copy holds pairing material and the names of your rooms and accessories, so Git ignores the whole folder.
 
 ## Setup
 
-You need macOS with the Home app set up, and Python 3.11 or newer. The tool has no runtime dependencies.
+You need a Mac with the Home app set up, and Python 3.11 or newer. The tool doesn't depend on anything else.
 
-The terminal that runs `backup` needs Full Disk Access (System Settings, Privacy & Security, Full Disk Access).
+The terminal you run `backup` in needs Full Disk Access. You can turn that on in System Settings, under Privacy & Security, Full Disk Access.
 
 ```bash
 git clone https://github.com/tbaur/homekit-map.git
@@ -41,7 +41,9 @@ cd homekit-map
 bin/homekit-map backup
 ```
 
-`bin/homekit-map` runs the tool straight from this checkout with your `python3`, which must be 3.11 or newer. The tool uses only the standard library, so nothing is installed or downloaded. `make install` checks the Python version and does nothing else. You can start the tool from any directory. Run `backup` again later to refresh the snapshot. The first backup that finds an existing snapshot keeps that copy in `data/versions/`. Later backups add a version only when the database has changed. A backup will not replace the live database.
+`bin/homekit-map` runs straight from this folder with your `python3`. It only uses Python's standard library, so it doesn't install or download anything, and you can start it from any folder. If you want to check your Python version first, run `make install`. That's all it does.
+
+Run `backup` again whenever you want a fresh copy. The first time it finds an earlier copy, it keeps that one in `data/versions/`. After that, it only keeps another version when something has changed. A backup never replaces HomeKit's live database.
 
 ## Example
 
@@ -68,7 +70,9 @@ accessory 1: Example Outlet
   notifications: none
 ```
 
-The Evening automation starts at 16:00. It runs only between sunset and sunrise, turns this outlet on, and also controls Lamp. An hour later it turns them off again. The Away scene turns the outlet off. Nothing triggers on it, and it sends no notifications. `provided` is the name the accessory reported before it was renamed in the Home app. [docs/query.md](docs/query.md) has examples of every kind of answer.
+The Evening automation starts at 16:00, but it only runs between sunset and sunrise. It turns this outlet on, and controls Lamp too. An hour later it turns them off again. The Away scene turns the outlet off. The outlet doesn't start any automations, and it doesn't send notifications. `provided` is the name the accessory came with, before it was renamed in the Home app.
+
+[docs/query.md](docs/query.md) has an example of every kind of answer.
 
 ## Search
 
@@ -78,11 +82,17 @@ bin/homekit-map search day tuesday
 bin/homekit-map search unused
 ```
 
-The words after `search` are the question, so quotes are optional. `search Outlet A` looks across accessories, automations, scenes, and rooms. A first word of `room`, `accessory`, `automation`, `scene`, or `maker` limits that question. `search room Zone One` finds the Zone One room. When that finds nothing, the first word counts as part of a name, so `search Room Sensor` still finds Room Sensor. `search day` is the schedule, and `search day tuesday` keeps the automations that run on Tuesday. `search unused` is accessories that no automation or scene uses, disabled automations, scenes nothing runs, and automations that do nothing.
+Whatever you type after `search` is your question. You only need quotes if a name has an apostrophe in it, or another character that your shell treats as special. `search Outlet A` looks through accessories, automations, scenes, and rooms.
 
-An accessory hit lists each automation once. The automation lists its trigger, then its conditions, then that accessory's actions and the other accessories it writes, then when it turns off. Conditions include time windows, such as between sunset and sunrise, and tests on other accessories. Scenes, triggers, and notifications are separate. When an accessory's tiles have names of their own, such as the outlets of a power strip, the accessory lists them. An automation hit uses the same order: what starts it, its conditions, when it turns off, and what it writes. A scene hit lists its actions and which automations run it. A room hit lists the accessories in that room.
+To look for one kind of thing, start with `room`, `accessory`, `automation`, `scene`, or `maker`. `search room Zone One` finds the Zone One room. If that doesn't find anything, the first word counts as part of the name, so `search Room Sensor` still finds Room Sensor.
 
-`search day` is the clock, sunrise, sunset, and presence. Daily automations are included in a weekday. A weekend-only automation is not. The full schedule labels weekends and weekdays when an automation is limited to those days. A Turn Off time is when an automation ends, so the schedule leaves it out.
+`search day` shows the schedule, and `search day tuesday` shows the automations that run on Tuesday. `search unused` shows the accessories that no automation or scene uses, the automations that are turned off, the scenes that nothing runs, and the automations that don't do anything.
+
+When you search for an accessory, each automation is listed once. You see what starts it, its conditions, what it does to this accessory, when it turns off, and which other accessories it changes. A condition can be a time window, such as between sunset and sunrise, or a test on another accessory. Scenes, triggers, and notifications have their own lists. If the accessory's tiles have names of their own, like the outlets of a power strip, you see those too.
+
+For an automation, you see what starts it, its conditions, when it turns off, and what it changes. A scene shows its actions and the automations that run it. A room shows the accessories in it.
+
+The schedule covers clock times, sunrise, sunset, and presence. If you ask for a weekday, daily automations are included, and weekend-only ones aren't. In the full schedule, an automation that only runs on weekends or weekdays says so. A Turn Off time is when an automation ends, so it isn't in the schedule.
 
 ## Diff
 
@@ -91,11 +101,11 @@ bin/homekit-map diff
 bin/homekit-map diff versions
 ```
 
-`diff` compares the current snapshot with the newest file in `data/versions/`. Pass one stamp to compare that version with current, or two stamps to compare those versions. A stamp can be the start of a version's name, or `current`. Version names are UTC times, such as `20260101-000000Z`. `diff versions` lists the saved copies, then `current`. When nothing has changed, `diff` says `no changes`.
+`diff` compares your current snapshot with the newest one in `data/versions/`. Give it one version to compare that with the current snapshot, or two versions, the older one first, to compare them with each other. You only have to type the start of a version's name, and `current` works too. The names are UTC times, such as `20260101-000000Z`. `diff versions` lists them all, with `current` at the end. If nothing has changed, `diff` says `no changes`.
 
-It covers accessories, services, rooms, automations, and scenes, including HomePods, Apple TVs, and AirPlay speakers. A service is one tile of an accessory in the Home app, such as one outlet of a power strip. Renaming a tile often changes only the service, so a renamed service is listed with `accessory=` and the accessory's own name. A renamed room is one line, and the accessories in it are not reported as moved. Each object is matched by HomeKit's own id, so a rename shows as a rename and not as a remove and an add.
+It covers accessories, services, rooms, automations, and scenes, including HomePods, Apple TVs, and AirPlay speakers. A service is one tile of an accessory in the Home app, such as one outlet of a power strip. When you rename a tile, often only the service changes, so a renamed service is shown with `accessory=` and the name of its accessory. If you rename a room, you get one line for the room, and its accessories don't show up as moved. Everything is matched by HomeKit's own id, so a rename shows up as a rename, and not as something removed and something added.
 
-An `edited` automation or scene lists what changed inside it: a line that starts with `-` was there before, and a line that starts with `+` is there now. Renaming an accessory does not mark the automations that use it as edited.
+For an `edited` automation or scene, you see what changed inside it. A line that starts with `-` was there before, and a line that starts with `+` is there now. Renaming an accessory doesn't mark the automations that use it as edited.
 
 ## Extract
 
@@ -103,34 +113,34 @@ An `edited` automation or scene lists what changed inside it: a line that starts
 bin/homekit-map extract
 ```
 
-That writes `data/export.json`. The file does not record the path of the database.
+This writes `data/export.json`. The file doesn't say where your database is.
 
 ## What a value means
 
-`true` and `false` are power and other on or off values. Known states read as words, such as `single press`, `open`, or `locked`. A number with `%` is a percentage, such as brightness. `°` is hue, `°C` is a temperature, and `lux` is a light level. Other numbers are shown as stored. A characteristic name comes from the service the write belongs to.
+`true` and `false` mean on and off, for power and for other settings that are either on or off. Where the meaning is known, you see a word, such as `single press`, `open`, or `locked`. A number with `%` is a percentage, such as brightness. `°` is hue, `°C` is a temperature, and `lux` is a light level. Any other number is shown the way HomeKit stores it. The name of a characteristic comes from the service that the action belongs to.
 
-Shortcut workflows that refer to an accessory only by an internal id are not resolved. Those ids do not match the accessory ids in the database. If the shortcut text contains the name, the hit is still reported.
+Some shortcuts refer to an accessory only by an internal id. Those ids don't match the ones in the database, so the tool can't tell which accessory they mean. If the shortcut has the accessory's name in it, you still see it.
 
-A play or pause action lists each speaker it controls. It does not say whether it plays or pauses, because HomeKit does not document how it stores that setting.
+A play or pause action lists each speaker it controls. It doesn't say whether it plays or pauses, because HomeKit doesn't document how it stores that.
 
 ## Commands
 
 | Command | Reads | Writes |
 |---|---|---|
-| `backup` | the live database, read-only | `data/core.sqlite`, and `data/versions/` when it keeps a copy |
+| `backup` | HomeKit's live database, read-only | `data/core.sqlite`, and `data/versions/` when it keeps a copy |
 | `search` | the snapshot | nothing |
-| `diff` | two snapshots, or the version list | nothing |
+| `diff` | two snapshots, or the list of versions | nothing |
 | `extract` | the snapshot | `data/export.json` |
 
-Running `homekit-map` with no command, or with a command it does not know, prints help. `search` with no words prints the questions it accepts.
+If you run `homekit-map` on its own, or with a command it doesn't know, it prints its help. `search` on its own shows the questions you can ask.
 
-`search`, `diff`, and `extract` refuse to open `~/Library/HomeKit`. Pass `--db`, and `--output` or `--dest` when a command writes, to use another snapshot path. The destination still cannot be inside the live HomeKit folder.
+`search`, `diff`, and `extract` won't open `~/Library/HomeKit`. To use a snapshot somewhere else, add `--db`. To write somewhere else, use `--dest` with `backup` and `--output` with `extract`. Neither one can point inside HomeKit's live folder.
 
-Details of why the copy is safe are in [docs/safety.md](docs/safety.md). The query fields are in [docs/query.md](docs/query.md).
+[docs/safety.md](docs/safety.md) explains why the copy is safe, and [docs/query.md](docs/query.md) explains every line you can get back.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and PR titles, and [RELEASING.md](RELEASING.md) for how releases are cut. Report security issues as described in [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the checks, and pull request titles, and [RELEASING.md](RELEASING.md) covers how a release is made. If you find a security problem, please report it privately. [SECURITY.md](SECURITY.md) explains how.
 
 ## License
 

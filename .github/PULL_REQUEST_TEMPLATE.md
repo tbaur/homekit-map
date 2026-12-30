@@ -3,10 +3,10 @@
 ## Testing
 
 - [ ] `make check` passes
-- [ ] Tests added or updated when behavior changes
-- [ ] Test data and examples use placeholder names only
+- [ ] I added or updated tests if the behavior changed
+- [ ] The names in tests and examples are made up
 
 ## Checklist
 
-- [ ] Docs updated if what users see changed ([README](../README.md), [docs/](../docs))
-- [ ] PR title is a Conventional Commit (see [RELEASING.md](../RELEASING.md))
+- [ ] I updated the docs if people will notice the change ([README](../README.md), [docs/](../docs))
+- [ ] The title is a Conventional Commit (see [RELEASING.md](../RELEASING.md))

@@ -61,15 +61,15 @@ def sha256_file(path: Path) -> str:
 def assert_regular_database(source: Path) -> None:
     info = source.lstat()
     if stat.S_ISLNK(info.st_mode):
-        raise SnapshotError(f"Refusing to follow a symlink: {source}")
+        raise SnapshotError(f"{source} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     if not stat.S_ISREG(info.st_mode):
-        raise SnapshotError(f"Source is not a regular file: {source}")
+        raise SnapshotError(f"{source} isn't a file.")
     if info.st_size < len(SQLITE_MAGIC):
-        raise SnapshotError(f"Source is too small to be a SQLite database: {source}")
+        raise SnapshotError(f"{source} is too small to be a SQLite database.")
     with source.open("rb") as handle:
         magic = handle.read(len(SQLITE_MAGIC))
     if magic != SQLITE_MAGIC:
-        raise SnapshotError(f"Source is not a SQLite database: {source}")
+        raise SnapshotError(f"{source} isn't a SQLite database.")
 
 
 def assert_outside_live(path: Path, source_folder: Path) -> None:
@@ -92,20 +92,20 @@ def assert_outside_live(path: Path, source_folder: Path) -> None:
 def assert_destination_allowed(source: Path, dest: Path) -> None:
     """The snapshot must stay outside HomeKit's folder and the folder that holds the source."""
     if dest.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {dest}")
+        raise SnapshotError(f"{dest} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     parent = dest.parent
     if not parent.is_dir():
-        raise SnapshotError(f"Destination directory does not exist: {parent}")
+        raise SnapshotError(f"There's no folder at {parent}.")
     if parent.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {parent}")
+        raise SnapshotError(f"{parent} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     if dest.exists() and not dest.is_file():
-        raise SnapshotError(f"Snapshot destination is not a file: {dest}")
+        raise SnapshotError(f"Can't save the snapshot to {dest}, because that isn't a file.")
 
     live_dir = source.resolve().parent
     dest_resolved = parent.resolve() / dest.name
     source_resolved = source.resolve()
     if dest_resolved == source_resolved:
-        raise SnapshotError("Refusing to write the snapshot onto the source database.")
+        raise SnapshotError("The snapshot can't replace the database it's copied from. Use --dest to save it somewhere else.")
     assert_outside_live(dest_resolved, live_dir)
 
 
@@ -114,11 +114,11 @@ def unlink_snapshot(path: Path, source: Path) -> None:
     if not path.exists() and not path.is_symlink():
         return
     if path.is_symlink():
-        raise SnapshotError(f"Refusing to delete a symlink: {path}")
+        raise SnapshotError(f"{path} is a symlink, so homekit-map won't delete it.")
     resolved = path.resolve()
     live_dir = source.resolve().parent
     if is_live(resolved, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR) or is_within(resolved, live_dir):
-        raise SnapshotError(f"Refusing to delete a live HomeKit file: {resolved}")
+        raise SnapshotError(f"{resolved} belongs to HomeKit, so homekit-map won't delete it.")
     path.unlink()
 
 
@@ -152,7 +152,7 @@ def flush_folder(path: Path) -> None:
 def private_folder(path: Path) -> None:
     """Create a folder only this user can open, or make an existing one so."""
     if path.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {path}")
+        raise SnapshotError(f"{path} is a symlink, and homekit-map doesn't follow those. Replace it with a real folder.")
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(path, 0o700)
 
@@ -162,7 +162,7 @@ def write_all(fd: int, chunk: bytes) -> None:
     while view:
         written = os.write(fd, view)
         if written <= 0:
-            raise SnapshotError("Could not write the snapshot.")
+            raise SnapshotError("Couldn't write the snapshot.")
         view = view[written:]
 
 
@@ -172,7 +172,7 @@ def copy_bytes(source: Path, dest: Path) -> None:
     try:
         info = os.fstat(source_fd)
         if not stat.S_ISREG(info.st_mode):
-            raise SnapshotError(f"Source is not a regular file: {source}")
+            raise SnapshotError(f"{source} isn't a file.")
         dest_fd = os.open(dest, os.O_WRONLY | os.O_NOFOLLOW)
         try:
             while True:
@@ -194,15 +194,15 @@ def seal_snapshot(dest: Path, source: Path) -> None:
     try:
         journal = connection.execute("PRAGMA journal_mode=DELETE").fetchone()
         if journal is None or str(journal[0]).lower() != "delete":
-            raise SnapshotError(f"Could not seal the snapshot into one file: {dest}")
+            raise SnapshotError(f"Couldn't finish the snapshot as a single file: {dest}")
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity is None or integrity[0] != "ok":
             detail = integrity[0] if integrity else "no result"
-            raise SnapshotError(f"Snapshot failed its integrity check: {detail}")
+            raise SnapshotError(f"The copy is damaged, so it wasn't kept: {detail}")
         # An empty database passes the integrity check. It must never replace a real snapshot.
         tables = connection.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()
         if tables is None or tables[0] == 0:
-            raise SnapshotError("The copy has no tables, so the snapshot was not replaced. Run this again.")
+            raise SnapshotError("The copy has no tables in it, so it wasn't kept. Run this again.")
     finally:
         connection.close()
     os.chmod(dest, 0o600)
@@ -211,7 +211,7 @@ def seal_snapshot(dest: Path, source: Path) -> None:
 def _require_query_only(connection: sqlite3.Connection) -> None:
     query_only = connection.execute("PRAGMA query_only").fetchone()
     if query_only is None or query_only[0] != 1:
-        raise SnapshotError("SQLite did not keep the live database read-only. Stopped.")
+        raise SnapshotError("SQLite didn't keep HomeKit's database read-only, so homekit-map stopped.")
 
 
 def backup_with_sqlite(source: Path, partial: Path) -> None:
@@ -238,7 +238,7 @@ def create_partial(partial: Path) -> None:
     try:
         fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError as exc:
-        raise SnapshotError(f"Refusing to overwrite {partial}") from exc
+        raise SnapshotError(f"{partial} already exists, and homekit-map won't overwrite it.") from exc
     os.close(fd)
 
 
@@ -286,7 +286,7 @@ def snapshot(source: Path, dest: Path) -> tuple[str, Path | None]:
     source = source.expanduser()
     dest = dest.expanduser()
     if source.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {source}")
+        raise SnapshotError(f"{source} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     source = source.resolve(strict=True)
     assert_regular_database(source)
     assert_destination_allowed(source, dest)
@@ -307,14 +307,14 @@ def snapshot(source: Path, dest: Path) -> tuple[str, Path | None]:
             copy_bytes(source, partial)
             if wal.exists():
                 raise SnapshotError(
-                    "HomeKit created a -wal file while the bytes were being copied. "
-                    "The partial snapshot was discarded. Run this again."
+                    "HomeKit started using its database while it was being copied, "
+                    "so the copy wasn't kept. Run this again."
                 )
             after = sha256_file(source)
             if before != after:
                 raise SnapshotError(
-                    "The live database changed while its bytes were being copied. "
-                    "The partial snapshot was discarded. Run this again."
+                    "HomeKit's database changed while it was being copied, "
+                    "so the copy wasn't kept. Run this again."
                 )
         seal_snapshot(partial, source)
         archived = None
@@ -383,16 +383,16 @@ def report_live_files(source: Path, before: dict[str, str | None]) -> None:
     database_same = before["database"] == after["database"]
     wal_same = before["wal"] == after["wal"]
     if database_same and wal_same:
-        say(f"Live {source.name} and its -wal file are unchanged.")
+        say("The backup didn't change the database it copied.")
     else:
         say(
-            "HomeKit wrote the live database while the snapshot was taken. "
-            "The snapshot is still one consistent moment. Run this again for a later one."
+            "HomeKit saved something while the snapshot was being taken. The snapshot is still "
+            "complete, as of one moment. Run this again if you want the newest changes."
         )
     if before["shm"] != after["shm"]:
         say(
-            "The lock file core.sqlite-shm changed. SQLite uses it to register a reader. "
-            "It is not the database."
+            "The lock file core.sqlite-shm changed. That's normal, because SQLite uses it to "
+            "keep track of who's reading. It isn't the database."
         )
 
 
@@ -401,7 +401,7 @@ def resolved_destination(dest: Path) -> Path:
     dest = dest.expanduser()
     parent = dest.parent
     if parent.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {parent}")
+        raise SnapshotError(f"{parent} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     if parent.exists():
         return parent.resolve() / dest.name
     cursor = parent
@@ -409,10 +409,10 @@ def resolved_destination(dest: Path) -> Path:
     while not cursor.exists():
         tail.append(cursor.name)
         if cursor == cursor.parent:
-            raise SnapshotError(f"Destination directory does not exist: {parent}")
+            raise SnapshotError(f"There's no folder at {parent}.")
         cursor = cursor.parent
     if cursor.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {cursor}")
+        raise SnapshotError(f"{cursor} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     resolved_parent = cursor.resolve()
     for name in reversed(tail):
         resolved_parent = resolved_parent / name
@@ -438,7 +438,7 @@ def run_backup(source: Path, dest: Path) -> int:
     say(f"Snapshot: {dest}")
     try:
         if source.is_symlink():
-            raise SnapshotError(f"Refusing to follow a symlink: {source}")
+            raise SnapshotError(f"{source} is a symlink, and homekit-map doesn't follow those. Use the real path.")
         resolved = source.resolve(strict=True)
         assert_regular_database(resolved)
         landed = resolved_destination(dest)
@@ -457,42 +457,45 @@ def run_backup(source: Path, dest: Path) -> int:
         mode, archived = snapshot(source, dest)
     except FileNotFoundError as exc:
         if _about_source(exc, source):
-            say(f"Database not found: {source}")
+            say(f"There's no HomeKit database at {source}.")
         else:
-            say(f"Could not write the snapshot: {os_error_text(exc)}")
+            say(f"Couldn't write the snapshot: {os_error_text(exc)}")
         return 1
     except PermissionError as exc:
         if _about_source(exc, source):
-            say("Cannot read the HomeKit database. Grant Full Disk Access to the app running this command, then try again.")
+            say(
+                "Can't read the HomeKit database. Give Full Disk Access to the app you're running this in, "
+                "such as Terminal, then try again."
+            )
             return 2
-        say(f"Could not write the snapshot: {os_error_text(exc)}")
+        say(f"Couldn't write the snapshot: {os_error_text(exc)}")
         return 1
     except sqlite3.OperationalError as exc:
-        say(f"Could not read the database: {exc}")
+        say(f"Couldn't read the database: {exc}")
         if "unable to open" in str(exc).lower():
-            say("Grant Full Disk Access to the app running this command, then try again.")
+            say("Give Full Disk Access to the app you're running this in, such as Terminal, then try again.")
             return 2
         return 1
     except sqlite3.DatabaseError as exc:
-        say(f"Could not read the database: {exc}")
+        say(f"Couldn't read the database: {exc}")
         return 1
     except OSError as exc:
-        say(f"Could not write the snapshot: {os_error_text(exc)}")
+        say(f"Couldn't write the snapshot: {os_error_text(exc)}")
         return 1
     except SnapshotError as exc:
         say(str(exc))
         return 1
 
     if mode == "same" and archived is None:
-        say("Snapshot matches the current copy. No new version.")
+        say("Nothing has changed since your last snapshot, so there's no new version.")
     elif mode == "same":
-        say("Snapshot matches the current copy.")
+        say("Nothing has changed since your last snapshot.")
     elif mode == "backup":
-        say("Copied with SQLite's backup API because a -wal file is present.")
+        say("Copied with SQLite's backup API, because there's a -wal file.")
     else:
-        say("Copied the database bytes because no -wal file is present.")
+        say("Copied the file as it is, because there's no -wal file.")
     if archived is not None:
-        say(f"Kept the previous snapshot as versions/{archived.name}")
+        say(f"Kept your last snapshot as versions/{archived.name}")
     report_live_files(resolved, before)
     say(f"Wrote {dest.resolve()}")
     return 0

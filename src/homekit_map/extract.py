@@ -39,14 +39,14 @@ def write_catalog(source: Path, output: Path) -> dict[str, object]:
     """Write the catalog as JSON. Returns the same document."""
     output = output.expanduser()
     if output.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {output}")
+        raise SnapshotError(f"{output} is a symlink, and homekit-map doesn't follow those. Use the real path.")
     landed = resolved_destination(output)
     if is_live(landed, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR):
-        raise SnapshotError("Refusing to write the export into the live HomeKit folder.")
+        raise SnapshotError("The export can't go in HomeKit's own folder. Choose another place.")
     if output.exists() and not output.is_file():
-        raise SnapshotError(f"Export destination is not a file: {output}")
+        raise SnapshotError(f"Can't save the export to {output}, because that isn't a file.")
     if output.is_file() and _is_sqlite(output):
-        raise SnapshotError(f"Refusing to replace a SQLite database with the export: {output}")
+        raise SnapshotError(f"{output} is a SQLite database, so homekit-map won't replace it with the export.")
     document = extract_catalog(source)
     if not output.parent.is_dir():
         private_folder(output.parent)
@@ -58,7 +58,7 @@ def _write_private(output: Path, payload: bytes) -> None:
     """Write a 0600 file next to output, then swap it in. No reader sees a partial or world-readable export."""
     partial = output.with_name(f"{output.name}.partial")
     if partial.is_symlink():
-        raise SnapshotError(f"Refusing to follow a symlink: {partial}")
+        raise SnapshotError(f"{partial} is a symlink, and homekit-map doesn't follow those. Delete it and run this again.")
     partial.unlink(missing_ok=True)
     fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     try:

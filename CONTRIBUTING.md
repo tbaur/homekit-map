@@ -1,16 +1,16 @@
 # Contributing to homekit-map
 
-Thanks for helping. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks for helping out. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Issues
 
-Check [existing issues](https://github.com/tbaur/homekit-map/issues) first, then use the bug or feature template. Include your macOS and Python versions and the command you ran.
+Have a look at the [existing issues](https://github.com/tbaur/homekit-map/issues) first. If yours isn't there, open one with the bug or feature template. Say which macOS and Python versions you have, and which command you ran. If it's a security problem, please report it privately instead. [SECURITY.md](SECURITY.md) explains how.
 
-**Never paste a raw snapshot or export.** The HomeKit database holds pairing material and the names of your home. Replace room, accessory, and person names with placeholders such as `Zone One` or `Outlet A` before you paste any output.
+**Never paste a raw snapshot or export.** The HomeKit database holds pairing material and the names of everything in your home. Before you paste any output, swap the names of rooms, accessories, and people for made-up ones, such as `Zone One` or `Outlet A`.
 
 ## Development
 
-You need macOS, Python 3.11 or newer, and Git. Tests use a generated fixture database, so they also run on Linux and do not need Full Disk Access.
+You need a Mac, Python 3.11 or newer, and Git. The tests make their own database, so they don't need Full Disk Access, and they run on Linux too.
 
 ```bash
 git clone git@github.com:tbaur/homekit-map.git
@@ -20,28 +20,30 @@ make check
 
 | Target | What it does |
 |---|---|
-| `make install` | Checks that `python3` can run the tool. Downloads nothing. |
+| `make install` | Checks that your `python3` can run the tool. It doesn't download anything. |
 | `make dev` | Builds `.venv` with the development tools pinned in `requirements-dev.txt` |
 | `make lock` | Re-pins `requirements-dev.txt` to the newest releases that are at least 3 days old, with hashes |
-| `make lint` | Ruff |
-| `make typecheck` | mypy in strict mode |
-| `make test` | pytest with the coverage gate (`fail_under` in `pyproject.toml`) |
-| `make audit` | pip-audit on the pinned development tools |
-| `make check` | `lint`, `typecheck`, and `test` |
+| `make lint` | Runs Ruff |
+| `make typecheck` | Runs mypy in strict mode |
+| `make test` | Runs pytest, and fails if too little of the code is covered (`fail_under` in `pyproject.toml`) |
+| `make audit` | Runs pip-audit on the pinned development tools |
+| `make check` | Runs `lint`, `typecheck`, and `test` |
 | `make clean` | Removes `.venv`, build output, and caches |
 
-The tool has no runtime dependencies. The development tools are listed in `requirements-dev.in`. `make lock` pins them, and everything they need, to exact versions with hashes in `requirements-dev.txt`. It skips any release that is less than 3 days old. `make dev` installs only those files, with `--require-hashes`, into a fresh `.venv`. Dependabot proposes updates to the lock. `PYTHON3=python3.13 make check` runs the checks with another Python.
+The tool itself doesn't depend on anything. The development tools are listed in `requirements-dev.in`. `make lock` pins them, and everything they need, to exact versions with hashes in `requirements-dev.txt`, and skips any release that's less than 3 days old. `make dev` installs exactly those files, with `--require-hashes`, into a fresh `.venv`. Dependabot opens pull requests when there are updates.
 
-CI runs the tool, `make lint`, `make typecheck`, `make test`, and `make audit` on Python 3.11 to 3.15 on Linux, and on Python 3.14 on macOS. A final `Tests passed` job is the required check.
+To run the checks with another Python, use `PYTHON3=python3.13 make check`.
 
-Test data must be placeholders. Use the names already in `tests/fixture.py`, and never copy values from your own snapshot.
+CI starts the tool and runs `make lint`, `make typecheck`, `make test`, and `make audit`. It does that on Linux with Python 3.11 to 3.15, and on macOS with Python 3.14. The `Tests passed` job at the end has to be green before a merge, and so does `Dependency review`.
+
+Only use made-up names in tests. `tests/fixture.py` already has some you can use. Never copy anything from your own snapshot.
 
 ## Pull requests
 
-1. Branch from `main`, for example `fix/short-description`.
-2. Add or update tests when behavior changes.
-3. Update [README.md](README.md), [docs/query.md](docs/query.md), or [docs/safety.md](docs/safety.md) when what users see changes.
-4. Give the PR a [Conventional Commit](https://conventionalcommits.org) title. The title sets the next version (see [RELEASING.md](RELEASING.md)).
+1. Branch from `main`, with a name like `fix/short-description`.
+2. If you change how something behaves, add or update a test.
+3. If people will notice the change, update [README.md](README.md), [docs/query.md](docs/query.md), or [docs/safety.md](docs/safety.md).
+4. Write the title as a [Conventional Commit](https://conventionalcommits.org). The title decides the next version, as [RELEASING.md](RELEASING.md) explains:
 
 | Prefix | Release |
 |---|---|
@@ -50,7 +52,7 @@ Test data must be placeholders. Use the names already in `tests/fixture.py`, and
 | `feat!:` or a `BREAKING CHANGE:` footer | major |
 | `docs:`, `test:`, `refactor:`, `chore:`, `ci:` | none |
 
-Do not edit `CHANGELOG.md` or version strings by hand. release-please manages them.
+Leave `CHANGELOG.md` and the version numbers alone. release-please updates them.
 
 ## Project layout
 

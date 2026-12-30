@@ -6,10 +6,10 @@ labels: enhancement
 assignees: ''
 ---
 
-## The question you want answered
+## What you want to find out
 
-## How you answer it today
+## How you find out today
 
-## What the output could look like
+## What the answer could look like
 
-Use placeholder names.
+Please use made-up names.

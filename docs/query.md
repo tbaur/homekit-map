@@ -1,6 +1,6 @@
-# Querying the snapshot
+# Asking about the snapshot
 
-Run these with `bin/homekit-map`. The working directory does not matter. With no command, or a command the tool does not know, it prints help.
+Run these with `bin/homekit-map`, from any folder. If you run it on its own, or with a command it doesn't know, it prints its help.
 
 ```bash
 bin/homekit-map search Outlet A
@@ -11,9 +11,15 @@ bin/homekit-map diff versions
 bin/homekit-map extract
 ```
 
-The words after `search` are one question, so quotes are optional. `search Outlet A` matches accessories, automations, scenes, and rooms. A first word of `room`, `accessory`, `automation`, `scene`, or `maker` limits that question. `search room Zone One` finds rooms. `search maker Example` finds that manufacturer. `search day` is the whole schedule, and `search day tuesday` keeps Tuesday. `search unused` lists what no automation or scene uses. `search Zone One` still matches every kind of name. When a first word such as `room` or `day` finds nothing, the whole text is searched as a name, so `search Room Sensor` finds an accessory named Room Sensor.
+Whatever you type after `search` is one question. You only need quotes if a name has an apostrophe in it, or another character that your shell treats as special. `search Outlet A` looks for that name in accessories, automations, scenes, and rooms.
 
-A search can return more than one kind of thing. Each kind is its own section.
+To look for one kind of thing, start with `room`, `accessory`, `automation`, `scene`, or `maker`. `search room Zone One` finds rooms, and `search maker Example` finds accessories from that manufacturer. Without one of those words, `search Zone One` still looks at every kind of name.
+
+`search day` shows the whole schedule, and `search day tuesday` shows Tuesday. `search unused` shows what no automation or scene uses.
+
+If a first word such as `room` or `day` doesn't find anything, everything you typed is searched as a name. That's why `search Room Sensor` finds an accessory named Room Sensor.
+
+One search can find more than one kind of thing. Each kind gets its own section.
 
 ## Accessory
 
@@ -39,17 +45,21 @@ accessory 1: Example Outlet
     Power State
 ```
 
-Each automation lists what starts it, its conditions, what it does to this accessory, and when it turns off. A `trigger` is a time, sunrise or sunset, presence, or an accessory, such as `Outlet A  Power State is true`. When more than three accessories start it the same way, they share one line with a count, such as `Leak Detected is true  (5 accessories)`. `trigger  none` means nothing starts the automation, so it never runs.
+For each automation, you see what starts it, its conditions, what it does to this accessory, and when it turns off.
 
-A condition must hold for the automation to run. A test on this accessory leaves out its name, so `Power State is false` means the automation does not run while this outlet is on. A test on another accessory starts with that accessory's name. A time condition reads like `between sunset and sunrise`, `between 19:00 and 01:00`, or `before 06:00`. Separate condition lines must all hold. Tests that HomeKit joins with OR share one line joined by `or`, and a negated test is shown as `not (...)`. A test this tool cannot read is shown as `other condition (not decoded)`, so a condition is never dropped without a trace.
+**What starts it.** A `trigger` can be a time, sunrise or sunset, presence, or an accessory, such as `Outlet A  Power State is true`. If more than three accessories start it in the same way, they share one line with a count, such as `Leak Detected is true  (5 accessories)`. `trigger  none` means that nothing starts the automation, so it never runs.
 
-`turn off` is the Home app's Turn Off setting, such as `after 1 hour`. `also` lists the other accessories that the same automation writes. When the automation writes one tile of an accessory that has several tiles, `also` uses the tile's name. Adaptive lighting is its own line, `adaptive lighting on` or `adaptive lighting off`. A play or pause action shows `media playback` on each speaker it controls. An action that comes from a scene the automation runs starts with `scene <name>`.
+**Conditions.** A condition has to be true for the automation to run. If it tests this accessory, the name is left out, so `Power State is false` means the automation doesn't run while this outlet is on. If it tests another accessory, the line starts with that accessory's name. A time condition looks like `between sunset and sunrise`, `between 19:00 and 01:00`, or `before 06:00`. If there are several condition lines, all of them have to be true. Tests that HomeKit joins with OR share one line, with `or` between them, and a test that has to be false is shown as `not (...)`. If the tool can't read a test, it shows `other condition (not decoded)`.
 
-A `services` list follows the device line when the accessory has tiles with names of their own, such as the outlets of a power strip, or the temperature and humidity tiles of a sensor. A bridge shows `bridge:` and how many accessories it connects.
+**What it does.** `also` lists the other accessories that the same automation changes. If the automation changes one tile of an accessory that has several, `also` uses the tile's name. Adaptive lighting has its own line, `adaptive lighting on` or `adaptive lighting off`. A play or pause action shows `media playback` on each speaker it controls. If the automation runs a scene, the actions from that scene start with `scene <name>`.
 
-`triggers` lists the automations this accessory starts, such as `when Power State is true`. When this accessory ends a Turn Off, the line reads `turns off when ...`. When the tile that triggers has a name of its own, the line ends with `service=`.
+**When it turns off.** `turn off` is the Turn Off setting in the Home app, such as `after 1 hour`.
 
-Two automations with the same name are listed separately, each with its own state, conditions, and `also` list.
+If the accessory's tiles have names of their own, you see a `services` list after the device line. Examples are the outlets of a power strip, or the temperature and humidity tiles of a sensor. A bridge shows `bridge:` and how many accessories it connects.
+
+`triggers` lists the automations that this accessory starts, such as `when Power State is true`. If this accessory is what ends a Turn Off, the line says `turns off when ...`. If the tile that does it has a name of its own, the line ends with `service=`.
+
+If two automations have the same name, you see both, each with its own state, conditions, and `also` list.
 
 ## Automation
 
@@ -70,7 +80,9 @@ automation: Evening
     scene Away  Lamp  adaptive lighting off
 ```
 
-`trigger` lists every way the automation starts, one per line. A light sensor reads like `Current Light Level rises above 400 lux` or `drops below 50 lux`. A button reads like `Programmable Switch Event is single press`. `trigger: none` means nothing starts the automation. `turn off` appears when the automation has a Turn Off setting. An action that comes from a scene the automation runs starts with `scene <name>`. A play or pause action is listed once for each speaker, as `Player A  media playback`.
+`trigger` lists every way the automation can start, one per line. A light sensor looks like `Current Light Level rises above 400 lux` or `drops below 50 lux`. A button looks like `Programmable Switch Event is single press`. `trigger: none` means that nothing starts the automation.
+
+You only see `turn off` if the automation has a Turn Off setting. If the automation runs a scene, the actions from that scene start with `scene <name>`. A play or pause action has one line for each speaker, such as `Player A  media playback`.
 
 ## Scene
 
@@ -82,7 +94,7 @@ scene: Away
   used by: none
 ```
 
-Scenes are the ones the Home app shows, including the built-in scenes for arriving and leaving home. HomeKit also keeps a hidden action set for each automation, often named with a UUID. Those are not scenes, and a search does not return them.
+These are the scenes you see in the Home app, including the built-in ones for arriving and leaving home. HomeKit also keeps a hidden set of actions for each automation, often with a UUID for a name. Those aren't scenes, so a search doesn't show them.
 
 ## Room
 
@@ -95,9 +107,9 @@ room: Zone One
       Outlet D
 ```
 
-An accessory whose tiles have names of their own lists them under it.
+If an accessory's tiles have names of their own, they're listed under it.
 
-A family of outlets that share a prefix, such as "Outlet A" and "Outlet A S1", all match a search for the shorter text. Each one is a separate accessory, with its own uses. A shortcut that only names "Outlet A S1" is not also reported for "Outlet A".
+If several outlets start with the same name, such as "Outlet A" and "Outlet A S1", a search for the shorter name finds all of them. Each one is a separate accessory with its own uses. A shortcut that only mentions "Outlet A S1" isn't listed for "Outlet A" as well.
 
 ## Day
 
@@ -109,11 +121,13 @@ day: tuesday
     Morning [enabled]
 ```
 
-`search day` with no weekday is the whole schedule. `search day tuesday`, `search day weekends`, and `search day weekdays` filter it. A full name or a short one such as `tue` is enough. Daily automations are included. An automation that is not limited by weekday is included too. A weekend-only automation is left off a Tuesday listing. The full schedule prints `weekends` or `weekdays` on an automation that is limited to those days.
+`search day` shows the whole schedule. To see part of it, add a day, `weekends`, or `weekdays`. You can use the full name of a day or a short one, such as `tue`.
 
-A Turn Off time, such as `after 1 hour`, is when an automation ends, so the schedule leaves it out. A timer trigger from an older home shows its time on the automation, but it is not in the schedule.
+If you ask for a day, you also see the automations that run every day and the ones that aren't limited to certain days. A weekend-only automation doesn't show up on a Tuesday. In the full schedule, an automation that only runs on weekends or weekdays has `weekends` or `weekdays` next to it.
 
-A word that is not a day prints: `Give a weekday, such as tuesday, weekdays, or weekends.`
+A Turn Off time, such as `after 1 hour`, is when an automation ends, so it isn't in the schedule. A timer trigger from an older home isn't in it either, but you see its time when you look at the automation.
+
+If you type something that isn't a day, and nothing has that name, you see: `Nothing matches that. For a day, try tuesday, weekdays, or weekends.`
 
 ## Unused
 
@@ -128,9 +142,9 @@ automations that do nothing:
   Retired  no trigger, no actions
 ```
 
-An accessory counts as used when an automation or scene writes it, when it starts an automation, when a condition tests it, or when a shortcut names it. These are the same uses that `search` lists. A bridge with no tiles of its own is left off, because it never takes part in an automation. When an accessory's tiles have names of their own, its line ends with `services=`.
+An accessory counts as used if an automation or scene changes it, if it starts an automation, if a condition tests it, or if a shortcut mentions its name. Those are the same uses that `search` shows. A bridge without tiles of its own is left out, because it can never be part of an automation. If an accessory's tiles have names of their own, its line ends with `services=`.
 
-Scenes here are user-defined scenes that no automation runs. Built-in scenes are left off this list. An automation marked `no trigger` never starts. One marked `no actions` changes nothing when it does.
+The scenes here are ones that somebody made and that no automation runs. Built-in scenes are left out. `no trigger` means the automation never starts, and `no actions` means it doesn't change anything when it does.
 
 ## Versions and diff
 
@@ -165,37 +179,53 @@ scenes:
     + action  Lamp  adaptive lighting on
 ```
 
-`diff` with no arguments compares the newest saved snapshot with `current`. One stamp compares that version with `current`. Two stamps compare those two versions, and either one can be `current`. A stamp can be the start of a name, as long as only one version starts that way. Versions are listed and compared in time order. A name ends in `Z` because the time is UTC. `diff versions` lists the saved copies, then `current`. A change is one of `added`, `removed`, `renamed`, `moved` (an accessory changed rooms), `changed` (an automation was enabled or disabled), or `edited` (something inside an automation or scene changed). An accessory that was renamed and moved gets both lines.
+`diff` on its own compares the newest version you've saved with `current`. If you give it one version, it compares that with `current`. If you give it two, it compares those two. Type the older one first. Either one can be `current`. You only have to type the start of a name, as long as just one version starts that way. `diff versions` lists the versions you've saved, with `current` at the end.
 
-Under `edited`, a line that starts with `-` was there before, and a line that starts with `+` is there now. An edit can be a trigger, a condition, a Turn Off setting, an action, or a scene that an automation runs. Renaming an accessory does not mark the automations that use it as edited.
+Versions are listed in the order they were made. A name ends in `Z` because the time is UTC.
 
-A service is one tile of an accessory, such as one outlet of a power strip. When a tile is renamed and its accessory keeps its name, the service line shows that accessory with `accessory=`. When an accessory and its only tile get the same new name, the rename is listed once, under accessories. A renamed room is one line under `rooms`, and its accessories are not listed as moved.
+Each change is one of these:
 
-Objects are matched by HomeKit's model id, so a rename is not reported as a remove and an add. HomePods, Apple TVs, and AirPlay speakers are included. Scenes are the ones the Home app shows. The hidden action sets that automations own are left out.
+- `added` or `removed`
+- `renamed`
+- `moved`: an accessory is in another room
+- `changed`: an automation was turned on or off
+- `edited`: something inside an automation or scene is different
 
-If only one snapshot exists, `diff` says to run `backup` again. That backup keeps the current copy as the first version.
+If you rename an accessory and also move it, you see both lines.
+
+Under `edited`, a line that starts with `-` was there before, and a line that starts with `+` is there now. The change can be a trigger, a condition, a Turn Off setting, an action, or a scene that the automation runs. Renaming an accessory doesn't mark the automations that use it as edited.
+
+A service is one tile of an accessory, such as one outlet of a power strip. If a tile gets a new name and its accessory keeps the old one, the line for the service shows the accessory with `accessory=`. If an accessory and its only tile get the same new name, you see that once, under accessories. If you rename a room, you get one line under `rooms`, and its accessories don't show up as moved.
+
+Everything is matched by HomeKit's own id, so a rename doesn't look like something removed and something added. HomePods, Apple TVs, and AirPlay speakers are included. The scenes are the ones you see in the Home app, without the hidden sets of actions that belong to automations.
+
+If you only have one snapshot, `diff` tells you to run `backup` again. That backup keeps the copy you have now as the first version.
 
 ## Roles
 
 | Line | Meaning |
 |---|---|
 | automation, `trigger` | What starts the automation, or `none`. |
-| automation, `condition` | A test that must hold for the automation to run. |
-| automation, `action` | The automation writes this accessory. |
+| automation, `condition` | Something that has to be true for the automation to run. |
+| automation, `action` | The automation changes this accessory. |
 | automation, `adaptive lighting` | The automation turns adaptive lighting on or off for this accessory. |
 | automation, `media playback` | The automation plays or pauses audio on this speaker. |
-| automation, `scene <name>` | The automation runs that scene, and the scene writes this accessory. |
-| automation, `shortcut` | A shortcut in that automation names this accessory. |
+| automation, `scene <name>` | The automation runs that scene, and the scene changes this accessory. |
+| automation, `shortcut` | A shortcut in that automation mentions this accessory by name. |
 | automation, `turn off` | The automation's Turn Off setting. |
-| scene, `action` | A scene writes this accessory. The scene is listed whether or not an automation runs it. |
+| scene, `action` | A scene changes this accessory. You see the scene even if no automation runs it. |
 | triggers, `when ...` | This accessory starts the automation. |
 
-`target=true` and `target=false` are power and other on or off values. Known states read as words, such as `single press`, `open`, `locked`, or `heat`. A number with `%` is a percentage, such as brightness. `°` is hue, `°C` is a temperature, and `lux` is a light level. Other numbers are shown as stored. A value that cannot be decoded is hex. The characteristic name comes from the service the write belongs to. It is omitted when that characteristic cannot be resolved.
+`target=true` and `target=false` mean on and off, for power and for other settings that are either on or off. Where the meaning is known, you see a word, such as `single press`, `open`, `locked`, or `heat`. A number with `%` is a percentage, such as brightness. `°` is hue, `°C` is a temperature, and `lux` is a light level. Any other number is shown the way HomeKit stores it. A value that the tool can't read is shown as hex.
 
-A play or pause action does not say which of the two it is. HomeKit does not document how it stores that setting, so the tool does not guess.
+The name of the characteristic comes from the service that the action belongs to. If the tool can't work out which one it is, it leaves the name out.
+
+A play or pause action doesn't say which of the two it is. HomeKit doesn't document how it stores that, so the tool doesn't guess.
 
 ## JSON
 
-`homekit-map extract` writes the same facts for every accessory to `data/export.json`. The document has `configuredName`, `providedName`, `room`, `manufacturer`, `model`, `services`, `automations`, `scenes`, `triggers`, and `notifications`. `services` holds the names of the accessory's tiles. A use that comes from a scene that an automation runs has a `scene` field with that scene's name. The document does not include the filesystem path of the snapshot. The file is readable only by you (`0600`). It holds the names of your home, so keep it out of issues and repos.
+`homekit-map extract` writes every accessory, and what uses it, to `data/export.json`. Each accessory has `configuredName`, `providedName`, `room`, `manufacturer`, `model`, `services`, `automations`, `scenes`, `triggers`, and `notifications`. `services` has the names of the accessory's tiles. If a use comes from a scene that an automation runs, it has a `scene` field with the name of that scene.
 
-Shortcut steps that point at an accessory only by an internal id are not listed. Those ids are not the accessory ids in the database. A shortcut is listed when the name of the accessory, or of one of its tiles, appears in the text of the shortcut. A name with accents still matches. The maker and model do not count.
+The file doesn't say where your snapshot is. Only you can read it (`0600`). It does have the names of everything in your home, so keep it out of issues and repos.
+
+A shortcut is listed if the name of the accessory, or of one of its tiles, is in the shortcut's text. A name with accents still matches. The maker and model don't count. If a shortcut refers to an accessory only by an internal id, it isn't listed, because those ids aren't the ones in the database.

@@ -215,7 +215,7 @@ class SnapshotSafetyTests(unittest.TestCase):
         with (
             patch("homekit_map.schema.LIVE_HOMEKIT_DIR", self.root / "elsewhere"),
             patch("homekit_map.schema.ACCOUNT_HOMEKIT_DIR", self.live.parent),
-            self.assertRaisesRegex(SnapshotError, "live HomeKit"),
+            self.assertRaisesRegex(SnapshotError, "HomeKit's live database"),
         ):
             open_readonly(self.live)
 
