@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from homekit_map.errors import SnapshotError, os_error_text
-from homekit_map.paths import default_snapshot_path, is_within
+from homekit_map.paths import ACCOUNT_HOMEKIT_DIR, LIVE_HOMEKIT_DIR, default_snapshot_path, is_live, is_within
 from homekit_map.terminal import say
 
 COPY_CHUNK = 1024 * 1024
@@ -72,8 +72,25 @@ def assert_regular_database(source: Path) -> None:
         raise SnapshotError(f"Source is not a SQLite database: {source}")
 
 
+def assert_outside_live(path: Path, source_folder: Path) -> None:
+    """Nothing is written in HomeKit's folder, or in the folder that holds the source.
+
+    The two differ when --source is somewhere else, and both have to count.
+    """
+    if is_live(path, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR):
+        raise SnapshotError(
+            f"{path} is in HomeKit's own folder, and homekit-map never writes there. "
+            "Use --dest to save the snapshot somewhere else."
+        )
+    if is_within(path, source_folder):
+        raise SnapshotError(
+            f"{path} is in the same folder as the database being copied, and homekit-map never writes there. "
+            "Use --dest to save the snapshot somewhere else."
+        )
+
+
 def assert_destination_allowed(source: Path, dest: Path) -> None:
-    """The snapshot must stay outside the folder that holds the source."""
+    """The snapshot must stay outside HomeKit's folder and the folder that holds the source."""
     if dest.is_symlink():
         raise SnapshotError(f"Refusing to follow a symlink: {dest}")
     parent = dest.parent
@@ -89,13 +106,7 @@ def assert_destination_allowed(source: Path, dest: Path) -> None:
     source_resolved = source.resolve()
     if dest_resolved == source_resolved:
         raise SnapshotError("Refusing to write the snapshot onto the source database.")
-    protected = {
-        source_resolved,
-        live_dir / f"{source.name}-wal",
-        live_dir / f"{source.name}-shm",
-    }
-    if dest_resolved in protected or is_within(dest_resolved, live_dir):
-        raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {dest_resolved}")
+    assert_outside_live(dest_resolved, live_dir)
 
 
 def unlink_snapshot(path: Path, source: Path) -> None:
@@ -106,7 +117,7 @@ def unlink_snapshot(path: Path, source: Path) -> None:
         raise SnapshotError(f"Refusing to delete a symlink: {path}")
     resolved = path.resolve()
     live_dir = source.resolve().parent
-    if is_within(resolved, live_dir):
+    if is_live(resolved, LIVE_HOMEKIT_DIR, ACCOUNT_HOMEKIT_DIR) or is_within(resolved, live_dir):
         raise SnapshotError(f"Refusing to delete a live HomeKit file: {resolved}")
     path.unlink()
 
@@ -234,9 +245,11 @@ def create_partial(partial: Path) -> None:
 def make_work_folder(folder: Path, source: Path) -> Path:
     """A new private folder next to the snapshot for one run's copies."""
     work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=folder))
-    if is_within(work.resolve(), source.resolve().parent):
+    try:
+        assert_outside_live(work.resolve(), source.resolve().parent)
+    except SnapshotError:
         work.rmdir()
-        raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {work}")
+        raise
     return work
 
 
@@ -338,8 +351,7 @@ def _archive_snapshot(dest: Path, source: Path, work: Path) -> Path:
     live_dir = source.resolve().parent
     private_folder(versions)
     archive = _unique_version(versions, stamp)
-    if archive == source.resolve() or is_within(archive, live_dir):
-        raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {archive}")
+    assert_outside_live(archive, live_dir)
     assert_destination_allowed(source, archive)
     copy = work / "version.sqlite"
     create_partial(copy)
@@ -430,8 +442,7 @@ def run_backup(source: Path, dest: Path) -> int:
         resolved = source.resolve(strict=True)
         assert_regular_database(resolved)
         landed = resolved_destination(dest)
-        if landed == resolved or is_within(landed, resolved.parent):
-            raise SnapshotError(f"Refusing to write inside the live HomeKit folder: {landed}")
+        assert_outside_live(landed, resolved.parent)
         if not dest.parent.is_dir():
             private_folder(dest.parent)
         elif dest.parent.resolve() == default_snapshot_path().parent.resolve():

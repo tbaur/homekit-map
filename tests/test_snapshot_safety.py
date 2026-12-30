@@ -191,6 +191,25 @@ class SnapshotSafetyTests(unittest.TestCase):
             write_catalog(self.dest, self.dest)
         self.assertEqual(self.dest.read_bytes(), before)
 
+    def test_a_backup_of_another_database_never_replaces_the_live_one(self) -> None:
+        # The live folder counts even when --source is somewhere else.
+        other = self.root / "other" / "core.sqlite"
+        build_store(other)
+        before = self.live.read_bytes()
+        for name in ("LIVE_HOMEKIT_DIR", "ACCOUNT_HOMEKIT_DIR"):
+            for dest in (self.live, self.live.parent / "copy.sqlite", self.live.parent / "new" / "copy.sqlite"):
+                with (
+                    self.subTest(folder=name, dest=dest.relative_to(self.root)),
+                    patch("homekit_map.backup.LIVE_HOMEKIT_DIR", self.root / "elsewhere"),
+                    patch("homekit_map.backup.ACCOUNT_HOMEKIT_DIR", self.root / "elsewhere"),
+                    patch(f"homekit_map.backup.{name}", self.live.parent),
+                    redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    self.assertEqual(run_backup(other, dest), 1)
+                    self.assertIn("HomeKit's own folder", stderr.getvalue())
+                    self.assertEqual(self.live.read_bytes(), before)
+                    self.assertEqual([path.name for path in self.live.parent.iterdir()], ["core.sqlite"])
+
     def test_the_live_folder_under_the_accounts_home_is_refused(self) -> None:
         # HOME can point elsewhere. The live folder under the account's own home still counts.
         with (
